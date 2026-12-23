@@ -1,0 +1,145 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - fork
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - fork
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional release tag override (e.g. v2026.4.9.5)'
+        required: false
+        default: ''
+        type: string
+      publish_release:
+        description: 'Publish or update the GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build, Test & Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read plugin metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          POM_VERSION="$(python3 -c '
+          import xml.etree.ElementTree as ET
+          root = ET.parse("pom.xml").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          rev = root.find("m:properties/m:build.revision", ns)
+          if rev is None:
+              rev = root.find("properties/build.revision")
+          if rev is None:
+              rev = root.find("m:version", ns) or root.find("version")
+          print(rev.text.strip())
+          ')"
+          test -n "$POM_VERSION"
+
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            VERSION="${TAG#v}"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            VERSION="${TAG#v}"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="$POM_VERSION"
+            TAG="v${VERSION#v}"
+          fi
+
+          LOWER_VER="${VERSION,,}"
+          if [[ "$LOWER_VER" == *alpha* || "$LOWER_VER" == *beta* || "$LOWER_VER" == *rc* || "$LOWER_VER" == *snapshot* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "jar_path=dist/target/FemGraves-${VERSION}.jar" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Temurin Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build and test all modules
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          JAR_PATH: ${{ steps.meta.outputs.jar_path }}
+        run: |
+          mvn -B -Prelease -Dbuild.revision="${VERSION}" clean verify
+          cp "dist/target/GravesX-${VERSION}.jar" "$JAR_PATH"
+          test -f "$JAR_PATH"
+          ls -lh "$JAR_PATH"
+
+      - name: Upload plugin JAR artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: FemGraves-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short_sha }}
+          path: ${{ steps.meta.outputs.jar_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on new version
+        if: >-
+          (github.event_name == 'push' && (github.ref == 'refs/heads/fork' || startsWith(github.ref, 'refs/tags/v'))) ||
+          github.event_name == 'release' ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          JAR_PATH: ${{ steps.meta.outputs.jar_path }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            gh release upload "$TAG" "$JAR_PATH" --clobber
+            exit 0
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              gh release upload "$TAG" "$JAR_PATH" --clobber
+            else
+              echo "Release ${TAG} already exists; skipping release creation."
+            fi
+            exit 0
+          fi
+
+          ARGS=(--target "$GITHUB_SHA" --title "FemGraves ${VERSION}" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG" "$JAR_PATH" "${ARGS[@]}"
