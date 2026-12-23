@@ -98,7 +98,17 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           JAR_PATH: ${{ steps.meta.outputs.jar_path }}
         run: |
-          mvn -B -Prelease -Dbuild.revision="${VERSION}" clean verify
+          for attempt in 1 2 3; do
+            if mvn -B -Prelease -Dbuild.revision="${VERSION}" -Daether.transport.http.retryHandler.count=5 clean verify; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Maven build failed after 3 attempts"
+              exit 1
+            fi
+            echo "Maven build failed (attempt ${attempt}/3, possible Maven Central 429); retrying in $((attempt * 20))s..."
+            sleep $((attempt * 20))
+          done
           cp "dist/target/GravesX-${VERSION}.jar" "$JAR_PATH"
           test -f "$JAR_PATH"
           ls -lh "$JAR_PATH"
