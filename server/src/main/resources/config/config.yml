@@ -464,5 +464,29 @@ settings:
     #############
     # Source: https://geysermc.org/download?project=floodgate
     floodgate:
-      # Should Floodgate integration be enabled? Geyser Spigot is required.
+      # Should Floodgate integration be enabled? Works both standalone with Geyser-Spigot and behind a proxy.
+      enabled: true
+
+    ##########
+    # Geyser #
+    ##########
+    # Source: https://geysermc.org/download
+    geyser:
+      # Should Geyser-Spigot integration be enabled?
+      enabled: true
+
+    #################
+    # Bedrock Forms #
+    #################
+    # Native Cumulus SimpleForm / ModalForm menus for Bedrock players via Floodgate or Geyser.
+    bedrock-forms:
+      # Should Bedrock players receive native Cumulus forms for /graves and grave menus?
+      enabled: true
+
+    ##############
+    # ViaVersion #
+    ##############
+    # Source: https://modrinth.com/plugin/viaversion
+    viaversion:
+      # Should ViaVersion protocol-aware client fallbacks be enabled?
       enabled: true

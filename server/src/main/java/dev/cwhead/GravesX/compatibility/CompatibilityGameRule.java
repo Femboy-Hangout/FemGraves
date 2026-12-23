@@ -29,12 +29,35 @@ public final class CompatibilityGameRule {
         try {
             Method method = GameRule.class.getMethod("getByName", String.class);
             Object value = method.invoke(null, ruleName);
-            return (value instanceof GameRule) ? (GameRule) value : null;
+            if (value instanceof GameRule) {
+                return (GameRule) value;
+            }
+            // Paper 26.x / 1.21.11+ uses snake_case registry keys (e.g. keep_inventory for keepInventory)
+            String snake = toSnakeCase(ruleName);
+            if (!snake.equals(ruleName)) {
+                Object snakeVal = method.invoke(null, snake);
+                if (snakeVal instanceof GameRule) {
+                    return (GameRule) snakeVal;
+                }
+            }
+            return null;
         } catch (NoSuchMethodException e) {
             throw new GravesXIllegalArgumentException("GameRule lookup is not supported on this server version.");
         } catch (Exception e) {
             throw new GravesXIllegalArgumentException("An issue occurred while retrieving gamerule " + ruleName);
         }
+    }
+
+    private static String toSnakeCase(String input) {
+        StringBuilder sb = new StringBuilder(input.length() + 4);
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (Character.isUpperCase(c) && i > 0) {
+                sb.append('_');
+            }
+            sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString();
     }
 
     /**

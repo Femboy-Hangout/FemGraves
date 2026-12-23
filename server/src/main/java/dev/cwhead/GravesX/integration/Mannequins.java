@@ -346,6 +346,7 @@ public final class Mannequins extends EntityDataManager {
             OfflinePlayer off = Bukkit.getOfflinePlayer(owner);
             username = (off != null) ? off.getName() : null;
         } catch (Throwable ignored) {}
+        username = dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9.sanitizeProfileName(username);
         if (username == null || username.isEmpty()) username = "GravesX";
 
         final String texturesBase64 = toValidBase64Texture(grave.getOwnerTexture());

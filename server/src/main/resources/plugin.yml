@@ -39,6 +39,7 @@ softdepend:
   - FancyNpcs
   - Geyser-Spigot
   - floodgate
+  - ViaVersion
   - LuckPerms
   - CoreProtect
   - NBTAPI

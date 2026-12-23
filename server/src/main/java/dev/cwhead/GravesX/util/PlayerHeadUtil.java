@@ -7,6 +7,8 @@ import org.bukkit.block.Skull;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -106,38 +108,89 @@ public final class PlayerHeadUtil {
                     } catch (Throwable ignored) {}
                 }
 
+                // 1. Paper PlayerProfile API (zero NMS reflection, works on Paper 1.20.5+ / 26.3 / 26.4.1)
                 try {
-                    Field profileField = skull.getClass().getDeclaredField("profile");
-                    profileField.setAccessible(true);
-                    Object gp = profileField.get(skull);
-                    if (gp != null) {
+                    Method getPlayerProfile = skull.getClass().getMethod("getPlayerProfile");
+                    Object paperProfile = getPlayerProfile.invoke(skull);
+                    if (paperProfile != null) {
                         if (p.ou == null) {
-                            try {
-                                Object id = gp.getClass().getMethod("getId").invoke(gp);
-                                if (id != null) p.ou = String.valueOf(id);
-                            } catch (Throwable ignored) {}
+                            String id = callString(paperProfile, "getId", "getUniqueId");
+                            if (id != null && !"null".equals(id)) p.ou = id;
                         }
                         if (p.on == null) {
-                            try {
-                                Object nm = gp.getClass().getMethod("getName").invoke(gp);
-                                if (nm != null) p.on = String.valueOf(nm);
-                            } catch (Throwable ignored) {}
+                            String nm = callString(paperProfile, "getName", "getName");
+                            if (nm != null && !"null".equals(nm)) p.on = nm;
                         }
-                        Collection<?> props;
-                        try {
-                            Object map = gp.getClass().getMethod("properties").invoke(gp);
-                            props = getTextures(map);
-                        } catch (NoSuchMethodException nsme) {
-                            Object map = gp.getClass().getMethod("getProperties").invoke(gp);
-                            props = getTextures(map);
-                        }
-                        if (!props.isEmpty()) {
-                            Object prop = props.iterator().next();
-                            p.tx = callString(prop, "value", "getValue");
-                            p.sg = callString(prop, "signature", "getSignature");
+                        Object propsObj = paperProfile.getClass().getMethod("getProperties").invoke(paperProfile);
+                        if (propsObj instanceof Collection<?> props) {
+                            for (Object prop : props) {
+                                if (prop == null) continue;
+                                String propName = callString(prop, "getName", "name");
+                                if ("textures".equals(propName)) {
+                                    p.tx = callString(prop, "getValue", "value");
+                                    p.sg = callString(prop, "getSignature", "signature");
+                                    break;
+                                }
+                            }
                         }
                     }
                 } catch (Throwable ignored) {}
+
+                // 2. Standard Bukkit PlayerProfile API fallback
+                if (empty(p.tx)) {
+                    try {
+                        org.bukkit.profile.PlayerProfile ownerProfile = skull.getOwnerProfile();
+                        if (ownerProfile != null) {
+                            if (p.ou == null && ownerProfile.getUniqueId() != null) {
+                                p.ou = ownerProfile.getUniqueId().toString();
+                            }
+                            if (p.on == null && ownerProfile.getName() != null) {
+                                p.on = ownerProfile.getName();
+                            }
+                            if (ownerProfile.getTextures() != null) {
+                                URL skinUrl = ownerProfile.getTextures().getSkin();
+                                if (skinUrl != null) {
+                                    String json = "{\"textures\":{\"SKIN\":{\"url\":\"" + skinUrl + "\"}}}";
+                                    p.tx = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+
+                // 3. Legacy reflection fallback (unwraps ResolvableProfile on 1.20.5+ / 26.x)
+                if (empty(p.tx)) {
+                    try {
+                        Field profileField = findDeclaredField(skull.getClass(), "profile");
+                        if (profileField != null) {
+                            profileField.setAccessible(true);
+                            Object gp = unwrapProfileObject(profileField.get(skull));
+                            if (gp != null) {
+                                if (p.ou == null) {
+                                    String id = callString(gp, "id", "getId");
+                                    if (id != null && !"null".equals(id)) p.ou = id;
+                                }
+                                if (p.on == null) {
+                                    String nm = callString(gp, "name", "getName");
+                                    if (nm != null && !"null".equals(nm)) p.on = nm;
+                                }
+                                Collection<?> props = Collections.emptyList();
+                                try {
+                                    Object map = gp.getClass().getMethod("properties").invoke(gp);
+                                    props = getTextures(map);
+                                } catch (NoSuchMethodException nsme) {
+                                    Object map = gp.getClass().getMethod("getProperties").invoke(gp);
+                                    props = getTextures(map);
+                                }
+                                if (!props.isEmpty()) {
+                                    Object prop = props.iterator().next();
+                                    p.tx = callString(prop, "value", "getValue");
+                                    p.sg = callString(prop, "signature", "getSignature");
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
 
                 p.nm = tryReadCustomNameJson(skull);
             }
@@ -310,15 +363,55 @@ public final class PlayerHeadUtil {
         return Collections.emptyList();
     }
 
+    private static Field findDeclaredField(Class<?> type, String name) {
+        Class<?> cur = type;
+        while (cur != null && cur != Object.class) {
+            try {
+                return cur.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Unwraps a 1.20.5+ / 26.x {@code ResolvableProfile} to its underlying {@code GameProfile} when needed.
+     */
+    static Object unwrapProfileObject(Object raw) {
+        if (raw == null) return null;
+        for (String methodName : new String[]{"partialProfile", "gameProfile"}) {
+            try {
+                Object inner = raw.getClass().getMethod(methodName).invoke(raw);
+                if (inner != null) return inner;
+            } catch (Throwable ignored) {}
+        }
+        for (String fieldName : new String[]{"gameProfile", "partialProfile"}) {
+            try {
+                Field f = findDeclaredField(raw.getClass(), fieldName);
+                if (f != null) {
+                    f.setAccessible(true);
+                    Object inner = f.get(raw);
+                    if (inner != null) return inner;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return raw;
+    }
+
     /**
      * Invokes {@code modern} or fallback {@code legacy} string accessor.
      */
     private static String callString(Object target, String modern, String legacy) {
         if (target == null) return null;
-        try { return String.valueOf(target.getClass().getMethod(modern).invoke(target)); }
-        catch (Throwable ignored) {}
-        try { return String.valueOf(target.getClass().getMethod(legacy).invoke(target)); }
-        catch (Throwable ignored) {}
+        try {
+            Object v = target.getClass().getMethod(modern).invoke(target);
+            if (v != null) return String.valueOf(v);
+        } catch (Throwable ignored) {}
+        try {
+            Object v = target.getClass().getMethod(legacy).invoke(target);
+            if (v != null) return String.valueOf(v);
+        } catch (Throwable ignored) {}
         return null;
     }
 

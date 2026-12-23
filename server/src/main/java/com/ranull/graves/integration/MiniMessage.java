@@ -190,6 +190,26 @@ public class MiniMessage {
     }
 
     /**
+     * Sends a MiniMessage message with RGB hex colors downgraded to the nearest legacy 16-color
+     * codes, for pre-1.16 ViaVersion Java clients.
+     *
+     * @param player  player receiving the message
+     * @param message the MiniMessage text
+     */
+    public static void sendMessageDowngraded(final Player player, final String message) {
+        final Component parsed = MINI_MESSAGE.deserialize(message);
+        final LegacyComponentSerializer legacy16 = LegacyComponentSerializer.legacySection();
+        final Component downgraded = legacy16.deserialize(legacy16.serialize(parsed));
+
+        if (player instanceof Audience audience) {
+            audience.sendMessage(downgraded);
+            return;
+        }
+
+        player.sendMessage(legacy16.serialize(downgraded));
+    }
+
+    /**
      * Gets the shared MiniMessage instance.
      *
      * @return MiniMessage instance
