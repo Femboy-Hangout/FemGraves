@@ -8,6 +8,7 @@ import com.ranull.graves.inventory.GraveMenu;
 import com.ranull.graves.type.Grave;
 import com.ranull.graves.util.InventoryUtil;
 import com.ranull.graves.util.StringUtil;
+import dev.cwhead.GravesX.integration.BedrockGraveForms;
 import dev.cwhead.GravesX.proxy.NetworkGrave;
 import dev.cwhead.GravesX.proxy.ProxyBridge;
 import org.bukkit.Location;
@@ -190,6 +191,13 @@ public class GUIManager {
         List<NetworkGrave> shownNetwork = networkGraves.size() > room ? networkGraves.subList(0, room) : networkGraves;
 
         if (!playerGraveList.isEmpty() || !shownNetwork.isEmpty()) {
+            BedrockGraveForms bedrockForms = plugin.getIntegrationManager() != null
+                    ? plugin.getIntegrationManager().getBedrockGraveForms()
+                    : null;
+            if (bedrockForms != null && bedrockForms.openGraveListForm(player, uuid, playerGraveList, shownNetwork, sound)) {
+                return;
+            }
+
             GraveList graveList = new GraveList(uuid, playerGraveList, shownNetwork);
             int size = InventoryUtil.getInventorySize(playerGraveList.size() + shownNetwork.size());
             Inventory inventory;
@@ -300,6 +308,13 @@ public class GUIManager {
      */
     public void openGraveMenu(Entity entity, Grave grave, boolean sound) {
         if (entity instanceof Player player) {
+            BedrockGraveForms bedrockForms = plugin.getIntegrationManager() != null
+                    ? plugin.getIntegrationManager().getBedrockGraveForms()
+                    : null;
+            if (bedrockForms != null && bedrockForms.openGraveMenuForm(player, grave, sound)) {
+                return;
+            }
+
             GraveMenu graveMenu = new GraveMenu(grave);
             String localizedTitle = StringUtil.parseString(
                     plugin.getLanguageManager().get(player, "message.gui.title"), grave, plugin);

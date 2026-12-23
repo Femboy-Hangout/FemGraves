@@ -157,10 +157,20 @@ public class IntegrationManager {
     /**
      * Integration with floodgate
      * <p>
-     * This boolean is used to handle bedrock players
+     * This instance is used to handle bedrock players
      * </p>
      */
     private Floodgate floodgate;
+
+    /**
+     * Classloader-isolated crossplay support (Floodgate, Geyser-Spigot, Cumulus forms, ViaVersion).
+     */
+    private CrossplaySupport crossplaySupport;
+
+    /**
+     * Native Cumulus SimpleForm / ModalForm menus for Bedrock players.
+     */
+    private BedrockGraveForms bedrockGraveForms;
     /**
      * Integration with FancyNPCs, a plugin for managing player-like NPCs.
      * <p>
@@ -545,6 +555,51 @@ public class IntegrationManager {
      */
     public Floodgate getFloodgate() {
         return floodgate;
+    }
+
+    /**
+     * Returns whether classloader-isolated crossplay support is initialized.
+     *
+     * @return {@code true} if {@link CrossplaySupport} is available
+     */
+    public boolean hasCrossplaySupport() {
+        return crossplaySupport != null;
+    }
+
+    /**
+     * Returns the {@link CrossplaySupport} facade (ViaVersion, Geyser, Floodgate, Cumulus).
+     *
+     * @return the {@link CrossplaySupport} instance, or {@code null} if not initialized
+     */
+    public CrossplaySupport getCrossplaySupport() {
+        return crossplaySupport;
+    }
+
+    /**
+     * Returns the {@link BedrockGraveForms} handler for Cumulus Bedrock menus.
+     *
+     * @return the {@link BedrockGraveForms} instance, or {@code null} if not initialized
+     */
+    public BedrockGraveForms getBedrockGraveForms() {
+        return bedrockGraveForms;
+    }
+
+    /**
+     * Returns whether Geyser-Spigot integration is active.
+     *
+     * @return {@code true} if Geyser-Spigot is enabled and hooked
+     */
+    public boolean hasGeyser() {
+        return crossplaySupport != null && crossplaySupport.hasGeyser();
+    }
+
+    /**
+     * Returns whether ViaVersion integration is active.
+     *
+     * @return {@code true} if ViaVersion is enabled and hooked
+     */
+    public boolean hasViaVersion() {
+        return crossplaySupport != null && crossplaySupport.hasViaVersion();
     }
 
     /**
@@ -1234,36 +1289,44 @@ public class IntegrationManager {
     }
 
     /**
-     * Loads the LuckPerms integration if enabled in the configuration.
+     * Loads Bedrock (Floodgate / Geyser / Cumulus forms) and ViaVersion crossplay integrations.
+     * Works standalone with Geyser-Spigot, behind a Velocity/BungeeCord proxy with Floodgate only,
+     * or with none installed (zero {@link NoClassDefFoundError}).
      */
     private void loadBedrockSupport() {
         Plugin floodgatePlugin = plugin.getServer().getPluginManager().getPlugin("floodgate");
         Plugin geysermcPlugin = plugin.getServer().getPluginManager().getPlugin("Geyser-Spigot");
+
         if (plugin.getConfig().getBoolean("settings.integration.floodgate.enabled", true)) {
-            if (geysermcPlugin != null && geysermcPlugin.isEnabled()) {
-                if (floodgatePlugin != null && floodgatePlugin.isEnabled()) {
+            if (floodgatePlugin != null && floodgatePlugin.isEnabled()) {
+                if (geysermcPlugin != null && geysermcPlugin.isEnabled()) {
                     plugin.integrationMessage("Hooked into " + geysermcPlugin.getName() + " " + geysermcPlugin.getDescription().getVersion() + ".");
-                    plugin.integrationMessage("Hooked into " + floodgatePlugin.getName() + " " + floodgatePlugin.getDescription().getVersion() + ".");
+                } else {
+                    plugin.integrationMessage("Geyser-Spigot not present locally; assuming proxy setup for Floodgate.");
+                }
+                try {
                     floodgate = new Floodgate(plugin);
-                } else if (floodgatePlugin != null && !floodgatePlugin.isEnabled()) {
-                    plugin.integrationMessage("Hooked into " + geysermcPlugin.getName() + " " + geysermcPlugin.getDescription().getVersion() + ".");
-                    plugin.integrationMessage("Failed to Hook into " + floodgatePlugin.getName() + " " + floodgatePlugin.getDescription().getVersion() + ".", "severe");
-                    floodgate = null;
-                } else {
-                    floodgate = null;
-                }
-            } else {
-                if (floodgatePlugin != null && floodgatePlugin.isEnabled()) {
-                    plugin.integrationMessage("Failed to hook into Geyser-Spigot. Assuming the server runs behind a proxy.", "warning");
                     plugin.integrationMessage("Hooked into " + floodgatePlugin.getName() + " " + floodgatePlugin.getDescription().getVersion() + ".");
+                } catch (Throwable throwable) {
                     floodgate = null;
-                } else {
-                    floodgate = null;
+                    plugin.integrationMessage("Failed to hook into " + floodgatePlugin.getName() + " " + floodgatePlugin.getDescription().getVersion() + ": " + throwable.getMessage(), "severe");
                 }
+            } else if (floodgatePlugin != null && !floodgatePlugin.isEnabled()) {
+                if (geysermcPlugin != null && geysermcPlugin.isEnabled()) {
+                    plugin.integrationMessage("Hooked into " + geysermcPlugin.getName() + " " + geysermcPlugin.getDescription().getVersion() + ".");
+                }
+                plugin.integrationMessage("Failed to hook into " + floodgatePlugin.getName() + " " + floodgatePlugin.getDescription().getVersion() + ".", "severe");
+                floodgate = null;
+            } else {
+                floodgate = null;
             }
         } else {
             floodgate = null;
         }
+
+        crossplaySupport = new CrossplaySupport(plugin);
+        bedrockGraveForms = new BedrockGraveForms(plugin, crossplaySupport);
+        plugin.integrationMessage(crossplaySupport.probeStartupStatus());
     }
 
     /**
@@ -1355,9 +1418,13 @@ public class IntegrationManager {
                     if (CompatibilityGameRule.getBoolean(world, "keepInventory")) {
                         plugin.compatibilityMessage("World \"" + world.getName() + "\" has keepInventory set to true, Graves will not be created here unless a player has the \"graves.keepinventory.bypass\" permission.");
                     }
-                } catch (Exception e) {
-                    if (CompatibilityGameRule.getBoolean(world, "keep_inventory")) {
-                        plugin.compatibilityMessage("World \"" + world.getName() + "\" has keep_inventory set to true, Graves will not be created here unless a player has the \"graves.keepinventory.bypass\" permission.");
+                } catch (Throwable e) {
+                    try {
+                        if (CompatibilityGameRule.getBoolean(world, "keep_inventory")) {
+                            plugin.compatibilityMessage("World \"" + world.getName() + "\" has keep_inventory set to true, Graves will not be created here unless a player has the \"graves.keepinventory.bypass\" permission.");
+                        }
+                    } catch (Throwable ignored) {
+                        // Ignore gamerule read failures on newer/customized server builds
                     }
                 }
             }
@@ -1409,19 +1476,24 @@ public class IntegrationManager {
     }
 
     /**
-     * Checks if server is running Paper or Paper related forks.
+     * Checks if server is running Paper or Paper related forks (including Paper 26.3 / 26.4.1+).
      */
     private boolean isPaperLikeServer() {
-        try {
-            Class.forName("com.destroystokyo.paper.PaperConfig");
+        if (plugin.getVersionManager() != null && plugin.getVersionManager().isPaper()) {
             return true;
-        } catch (ClassNotFoundException ignored) {
         }
 
-        try {
-            Class.forName("io.papermc.paper.configuration.Configuration");
-            return true;
-        } catch (ClassNotFoundException ignored) {
+        for (String className : new String[]{
+                "io.papermc.paper.configuration.ServerConfiguration",
+                "io.papermc.paper.ServerBuildInfo",
+                "io.papermc.paper.configuration.Configuration",
+                "com.destroystokyo.paper.PaperConfig"
+        }) {
+            try {
+                Class.forName(className, false, getClass().getClassLoader());
+                return true;
+            } catch (ClassNotFoundException | LinkageError ignored) {
+            }
         }
 
         return false;

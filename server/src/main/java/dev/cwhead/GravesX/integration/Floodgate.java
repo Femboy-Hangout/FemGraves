@@ -18,11 +18,16 @@ public class Floodgate {
 
     private final Graves plugin;
 
-    /** Reference to the Floodgate API. */
-    private final FloodgateApi floodgateApi = FloodgateApi.getInstance();
-
     public Floodgate(Graves plugin) {
         this.plugin = plugin;
+    }
+
+    private FloodgateApi api() {
+        try {
+            return FloodgateApi.getInstance();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /**
@@ -32,7 +37,9 @@ public class Floodgate {
      * @return true if the player is a Bedrock client, false otherwise
      */
     public boolean isBedrockPlayer(Player player) {
-        return floodgateApi.isFloodgatePlayer(player.getUniqueId());
+        if (player == null) return false;
+        FloodgateApi floodgateApi = api();
+        return floodgateApi != null && floodgateApi.isFloodgatePlayer(player.getUniqueId());
     }
 
     /**
@@ -42,7 +49,7 @@ public class Floodgate {
      * @return true if the player's UUID is a Floodgate ID, false otherwise
      */
     public boolean isFloodgateId(Player player) {
-        return isFloodgateId(player.getUniqueId());
+        return player != null && isFloodgateId(player.getUniqueId());
     }
 
     /**
@@ -52,7 +59,9 @@ public class Floodgate {
      * @return true if the UUID belongs to a Bedrock player, false otherwise
      */
     public boolean isFloodgateId(UUID uuid) {
-        return floodgateApi.isFloodgateId(uuid);
+        if (uuid == null) return false;
+        FloodgateApi floodgateApi = api();
+        return floodgateApi != null && floodgateApi.isFloodgateId(uuid);
     }
 
     /**
@@ -62,7 +71,7 @@ public class Floodgate {
      * @return the Floodgate player instance, or null if not a Bedrock player
      */
     public FloodgatePlayer getPlayer(Player player) {
-        return getPlayer(player.getUniqueId());
+        return player == null ? null : getPlayer(player.getUniqueId());
     }
 
     /**
@@ -72,7 +81,9 @@ public class Floodgate {
      * @return the Floodgate player instance, or null if not found
      */
     public FloodgatePlayer getPlayer(UUID uuid) {
-        return floodgateApi.getPlayer(uuid);
+        if (uuid == null) return null;
+        FloodgateApi floodgateApi = api();
+        return floodgateApi != null ? floodgateApi.getPlayer(uuid) : null;
     }
 
     /**

@@ -53,6 +53,21 @@ public class ParticleManager {
         final Location start = startLocation.clone().add(0.0, 2.0, 0.0);
         final Location end   = endLocation.clone().add(0.5, 0.3, 0.5);
 
+        Particle effectiveParticle = particleType;
+        if (playerUUID != null && effectiveParticle != null
+                && plugin.getIntegrationManager() != null
+                && plugin.getIntegrationManager().hasCrossplaySupport()) {
+            dev.cwhead.GravesX.integration.CrossplaySupport crossplay = plugin.getIntegrationManager().getCrossplaySupport();
+            Player targetPlayer = Bukkit.getPlayer(playerUUID);
+            if (targetPlayer != null && !crossplay.supportsParticle(targetPlayer, effectiveParticle)) {
+                Particle fallback = plugin.getVersionManager().getParticleForVersion("FLAME");
+                if (fallback != null) {
+                    effectiveParticle = fallback;
+                }
+            }
+        }
+        final Particle resolvedParticle = effectiveParticle;
+
         final Vector dir = end.clone().subtract(start).toVector();
         if (dir.lengthSquared() == 0.0) return;
         dir.normalize();
@@ -78,7 +93,7 @@ public class ParticleManager {
                     World w = cur.getWorld();
                     if (w == null) return;
 
-                    w.spawnParticle(particleType, cur, count, 0, 0, 0, 0);
+                    w.spawnParticle(resolvedParticle, cur, count, 0, 0, 0, 0);
 
                     // advance
                     cur.add(dir.clone().multiply(speed));

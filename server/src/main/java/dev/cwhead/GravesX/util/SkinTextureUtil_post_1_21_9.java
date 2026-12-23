@@ -20,12 +20,29 @@ public class SkinTextureUtil_post_1_21_9 {
 
     private SkinTextureUtil_post_1_21_9() {}
 
+    /**
+     * Sanitizes a player profile name so {@link Bukkit#createPlayerProfile(UUID, String)} never throws
+     * on Paper 26.3/26.4.1 (for example with long Floodgate/Bedrock or mob names exceeding 16 characters).
+     *
+     * @param name raw profile name (nullable)
+     * @return a profile name of at most 16 valid characters, or {@code null} when empty
+     */
+    public static String sanitizeProfileName(String name) {
+        if (name == null) return null;
+        String cleaned = name.replaceAll("[^A-Za-z0-9_]", "");
+        if (cleaned.isEmpty()) return null;
+        return cleaned.length() > 16 ? cleaned.substring(0, 16) : cleaned;
+    }
+
     /** Create a PlayerProfile with a custom Base64 texture */
     private static PlayerProfile createProfileWithTexture(String name, String base64) {
-        PlayerProfile profile = Bukkit.createPlayerProfile(UUID.randomUUID(), name);
-        PlayerTextures textures = profile.getTextures();
-        textures.setSkin(Base64Util.extractSkinURL(base64));
-        profile.setTextures(textures);
+        PlayerProfile profile = Bukkit.createPlayerProfile(UUID.randomUUID(), sanitizeProfileName(name));
+        java.net.URL skinUrl = Base64Util.extractSkinURL(base64);
+        if (skinUrl != null) {
+            PlayerTextures textures = profile.getTextures();
+            textures.setSkin(skinUrl);
+            profile.setTextures(textures);
+        }
         return profile;
     }
 
@@ -98,7 +115,7 @@ public class SkinTextureUtil_post_1_21_9 {
     }
 
     public static PlayerProfile createProfileFromTextureString(UUID uuid, String name, String textureOrBase64OrHash) {
-        PlayerProfile profile = Bukkit.createPlayerProfile(uuid, name);
+        PlayerProfile profile = Bukkit.createPlayerProfile(uuid, sanitizeProfileName(name));
 
         try {
             if (textureOrBase64OrHash == null || textureOrBase64OrHash.isEmpty()) return profile;

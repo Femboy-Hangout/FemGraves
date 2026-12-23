@@ -67,9 +67,12 @@ public final class SkinTextureUtil {
             }
         } catch (NoSuchMethodError | IllegalAccessException | NoSuchFieldException | InstantiationException |
                  InvocationTargetException | ClassNotFoundException | NoSuchMethodException exception) {
-            Bukkit.getLogger().warning("Failed to set the Skull texture. Cause: " +
-                    (exception.getCause() != null ? exception.getCause() : exception).toString());
-            exception.printStackTrace();
+            try {
+                dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9.setSkullBlockTexture(skull, name, base64);
+            } catch (Throwable fallbackFailure) {
+                Bukkit.getLogger().warning("Failed to set the Skull texture. Cause: " +
+                        (exception.getCause() != null ? exception.getCause() : exception).toString());
+            }
         }
     }
 
@@ -114,9 +117,12 @@ public final class SkinTextureUtil {
             }
         } catch (NoSuchMethodError | IllegalAccessException | NoSuchFieldException | InstantiationException |
                  java.lang.reflect.InvocationTargetException | ClassNotFoundException | NoSuchMethodException exception) {
-            Bukkit.getLogger().warning("Failed to set the SkullMeta texture. Cause: " +
-                    (exception.getCause() != null ? exception.getCause() : exception).toString());
-            exception.printStackTrace();
+            try {
+                dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9.setSkullBlockTexture(skullMeta, name, base64);
+            } catch (Throwable fallbackFailure) {
+                Bukkit.getLogger().warning("Failed to set the SkullMeta texture. Cause: " +
+                        (exception.getCause() != null ? exception.getCause() : exception).toString());
+            }
         }
     }
 

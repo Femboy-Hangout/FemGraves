@@ -837,6 +837,45 @@ public class GraveManager {
                     return;
                 }
 
+                // ViaVersion / Bedrock protocol-aware fallback for modern particles when older clients are nearby.
+                dev.cwhead.GravesX.integration.CrossplaySupport crossplay = plugin.getIntegrationManager() != null
+                        ? plugin.getIntegrationManager().getCrossplaySupport()
+                        : null;
+                if (crossplay != null
+                        && (crossplay.hasViaVersion() || crossplay.hasBedrockBridge())
+                        && dev.cwhead.GravesX.integration.CrossplaySupport.minimumProtocolForParticle(finalParticle.name()) > 0) {
+                    List<Player> nearbyPlayers = new ArrayList<>();
+                    boolean hasLegacyViewer = false;
+                    for (Player viewer : world.getPlayers()) {
+                        if (viewer != null && viewer.isOnline() && viewer.getLocation().distanceSquared(anchor) <= 2304.0D) {
+                            nearbyPlayers.add(viewer);
+                            if (!crossplay.supportsParticle(viewer, finalParticle)) {
+                                hasLegacyViewer = true;
+                            }
+                        }
+                    }
+                    if (hasLegacyViewer) {
+                        Particle fallback = plugin.getVersionManager().getParticleForVersion("FLAME");
+                        for (Player viewer : nearbyPlayers) {
+                            try {
+                                if (crossplay.supportsParticle(viewer, finalParticle)) {
+                                    viewer.spawnParticle(finalParticle, anchor, count, 0, 0, 0, 0);
+                                } else if (fallback != null) {
+                                    viewer.spawnParticle(fallback, anchor, count, 0, 0, 0, 0);
+                                }
+                            } catch (Throwable ignored) {
+                                if (fallback != null) {
+                                    try {
+                                        viewer.spawnParticle(fallback, anchor, count, 0, 0, 0, 0);
+                                    } catch (Throwable ignoredFallback) {
+                                    }
+                                }
+                            }
+                        }
+                        return;
+                    }
+                }
+
                 switch (finalParticle.name()) {
                     case "BLOCK":
                     case "BLOCK_CRUMBLE":
@@ -2259,11 +2298,16 @@ public class GraveManager {
             return graveList;
         }
 
+        UUID normalizedUuid = (plugin.getIntegrationManager() != null && plugin.getIntegrationManager().hasCrossplaySupport())
+                ? plugin.getIntegrationManager().getCrossplaySupport().getNormalizedUUID(uuid)
+                : uuid;
+
         plugin.getCacheManager().getGraveMap().forEach((key, value) -> {
             if (value != null
                     && !value.isAbandoned()
                     && value.getOwnerUUID() != null
-                    && value.getOwnerUUID().equals(uuid)) {
+                    && (value.getOwnerUUID().equals(uuid)
+                    || (normalizedUuid != null && value.getOwnerUUID().equals(normalizedUuid)))) {
                 graveList.add(value);
             }
         });

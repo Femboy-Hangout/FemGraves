@@ -30,6 +30,10 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Collection;
 
 /**
@@ -294,16 +298,35 @@ public class CompatibilityBlockData implements Compatibility {
 
     /**
      * Extracts the texture of the skull from the SkullMeta.
+     * Prefers Paper/Bukkit PlayerProfile APIs (safe on Paper 1.20.5+ / 26.3 / 26.4.1 where
+     * {@code CraftMetaSkull.profile} is a {@code ResolvableProfile}) and falls back to reflection.
      *
      * @param skullMeta The SkullMeta to extract the texture from.
      * @return The texture of the skull as a string.
      */
     private String extractSkullTexture(SkullMeta skullMeta) {
+        // 1. Paper PlayerProfile API (zero NMS reflection, works on Paper 1.20.5+ / 26.3 / 26.4.1)
+        String paperTexture = extractTextureFromPaperProfile(skullMeta);
+        if (paperTexture != null && !paperTexture.isEmpty()) {
+            return paperTexture;
+        }
+
+        // 2. Standard Bukkit PlayerProfile API
+        String bukkitTexture = extractTextureFromOwnerProfile(skullMeta);
+        if (bukkitTexture != null && !bukkitTexture.isEmpty()) {
+            return bukkitTexture;
+        }
+
+        // 3. Legacy reflection fallback (handles both GameProfile and ResolvableProfile wrappers)
         try {
-            Field profileField = skullMeta.getClass().getDeclaredField("profile");
+            Field profileField = findField(skullMeta.getClass(), "profile");
+            if (profileField == null) {
+                return null;
+            }
             profileField.setAccessible(true);
 
-            GameProfile gameProfile = (GameProfile) profileField.get(skullMeta);
+            Object rawProfile = profileField.get(skullMeta);
+            GameProfile gameProfile = unwrapGameProfile(rawProfile);
 
             if (gameProfile != null && getTexturesKey(gameProfile)) {
                 try {
@@ -336,11 +359,98 @@ public class CompatibilityBlockData implements Compatibility {
                     }
                 }
             }
-        } catch (Exception exception) {
-            Bukkit.getLogger().severe("Failed to extract Skull Texture. Cause: ");
-            exception.printStackTrace();
+        } catch (Throwable exception) {
+            Bukkit.getLogger().warning("[GravesX] Failed to extract Skull Texture: " + exception.getMessage());
         }
 
+        return null;
+    }
+
+    private static String extractTextureFromPaperProfile(SkullMeta skullMeta) {
+        try {
+            Method getPlayerProfile = skullMeta.getClass().getMethod("getPlayerProfile");
+            Object paperProfile = getPlayerProfile.invoke(skullMeta);
+            if (paperProfile == null) {
+                return null;
+            }
+            Method getProperties = paperProfile.getClass().getMethod("getProperties");
+            Object propertiesObj = getProperties.invoke(paperProfile);
+            if (propertiesObj instanceof Collection<?> properties) {
+                for (Object prop : properties) {
+                    if (prop == null) continue;
+                    String name = String.valueOf(prop.getClass().getMethod("getName").invoke(prop));
+                    if ("textures".equals(name)) {
+                        Object val = prop.getClass().getMethod("getValue").invoke(prop);
+                        if (val != null && !val.toString().isEmpty()) {
+                            return val.toString();
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String extractTextureFromOwnerProfile(SkullMeta skullMeta) {
+        try {
+            org.bukkit.profile.PlayerProfile ownerProfile = skullMeta.getOwnerProfile();
+            if (ownerProfile == null || ownerProfile.getTextures() == null) {
+                return null;
+            }
+            URL skinUrl = ownerProfile.getTextures().getSkin();
+            if (skinUrl == null) {
+                return null;
+            }
+            String json = "{\"textures\":{\"SKIN\":{\"url\":\"" + skinUrl + "\"}}}";
+            return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) {
+        Class<?> cur = type;
+        while (cur != null && cur != Object.class) {
+            try {
+                return cur.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    static GameProfile unwrapGameProfile(Object rawProfile) {
+        if (rawProfile == null) {
+            return null;
+        }
+        if (rawProfile instanceof GameProfile gp) {
+            return gp;
+        }
+        for (String methodName : new String[]{"partialProfile", "gameProfile"}) {
+            try {
+                Method m = rawProfile.getClass().getMethod(methodName);
+                Object inner = m.invoke(rawProfile);
+                if (inner instanceof GameProfile gp) {
+                    return gp;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        for (String fieldName : new String[]{"gameProfile", "partialProfile"}) {
+            try {
+                Field f = findField(rawProfile.getClass(), fieldName);
+                if (f != null) {
+                    f.setAccessible(true);
+                    Object inner = f.get(rawProfile);
+                    if (inner instanceof GameProfile gp) {
+                        return gp;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         return null;
     }
 

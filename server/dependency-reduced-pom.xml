@@ -46,6 +46,10 @@
         </configuration>
       </plugin>
       <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.6.1</version>
+      </plugin>
+      <plugin>
         <artifactId>maven-shade-plugin</artifactId>
         <version>3.6.0</version>
         <executions>
@@ -415,8 +419,16 @@
       <url>https://repo.fancyinnovations.com/releases</url>
     </repository>
     <repository>
+      <id>opencollab-releases</id>
+      <url>https://repo.opencollab.dev/maven-releases</url>
+    </repository>
+    <repository>
       <id>opencollab-snapshot</id>
       <url>https://repo.opencollab.dev/main/</url>
+    </repository>
+    <repository>
+      <id>viaversion</id>
+      <url>https://repo.viaversion.com</url>
     </repository>
     <repository>
       <id>nexomc-releases</id>
@@ -438,7 +450,7 @@
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>
-      <version>[26.1.2.build,)</version>
+      <version>26.4.1.build.88-beta</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
@@ -470,7 +482,25 @@
     <dependency>
       <groupId>org.geysermc.floodgate</groupId>
       <artifactId>api</artifactId>
-      <version>2.2.3-SNAPSHOT</version>
+      <version>2.2.5-SNAPSHOT</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.geysermc.geyser</groupId>
+      <artifactId>api</artifactId>
+      <version>2.12.2-SNAPSHOT</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.geysermc.cumulus</groupId>
+      <artifactId>cumulus</artifactId>
+      <version>1.1.2</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.viaversion</groupId>
+      <artifactId>viaversion-api</artifactId>
+      <version>5.13.2</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
@@ -765,6 +795,26 @@
         <exclusion>
           <artifactId>triumph-gui</artifactId>
           <groupId>dev.triumphteam</groupId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.14.4</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <artifactId>junit-jupiter-api</artifactId>
+          <groupId>org.junit.jupiter</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>junit-jupiter-params</artifactId>
+          <groupId>org.junit.jupiter</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>junit-jupiter-engine</artifactId>
+          <groupId>org.junit.jupiter</groupId>
         </exclusion>
       </exclusions>
     </dependency>

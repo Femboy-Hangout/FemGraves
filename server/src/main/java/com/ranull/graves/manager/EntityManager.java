@@ -586,7 +586,12 @@ public class EntityManager extends EntityDataManager {
                 String message = StringUtil.parseString(string, entity, name, location, grave, plugin);
                 plugin.debugMessage("Message found for " + string + " in language file. Sending message to " + entity.getName() + ".", 2);
                 if (plugin.getIntegrationManager().hasMiniMessage()) {
-                    MiniMessage.sendMessage(player, message);
+                    if (plugin.getIntegrationManager().hasViaVersion()
+                            && !plugin.getIntegrationManager().getCrossplaySupport().supportsHexColors(player)) {
+                        MiniMessage.sendMessageDowngraded(player, message);
+                    } else {
+                        MiniMessage.sendMessage(player, message);
+                    }
                 } else {
                     player.sendMessage(message);
                 }

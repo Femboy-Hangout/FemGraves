@@ -7,10 +7,16 @@ import org.bukkit.Particle;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.potion.PotionEffectType;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
  * Manages version-specific functionality for the Graves plugin.
  */
 public class VersionManager {
+    private static final Pattern LEGACY_NMS_PACKAGE_PATTERN = Pattern.compile("(?i)^v\\d+_\\d+_R\\d+$");
+    private static final Pattern MC_PARENS_PATTERN = Pattern.compile("\\(MC:\\s*(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+    private static final Pattern SEMVER_PREFIX_PATTERN = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
     /**
      * The version of the server or plugin.
      * <p>
@@ -177,63 +183,265 @@ public class VersionManager {
     private final boolean hasTextDisplays;
 
     /**
+     * Parsed Minecraft version components {@code [major, minor, patch]}, or {@code null} when unavailable.
+     */
+    private final int[] parsedMinecraftVersion;
+
+    /**
+     * Normalized Minecraft version string (for example {@code "26.4.1"} or {@code "1.21.11"}), or {@code null}.
+     */
+    private final String minecraftVersion;
+
+    /**
      * Initializes a new instance of the VersionManager class.
      */
     public VersionManager() {
-        this.version = getVersion();
+        this(
+                detectServerVersion(),
+                safeGetBukkitVersion(),
+                detectLegacyPackage(),
+                detectFolia(),
+                detectMohist(),
+                detectPaper(),
+                detectSpigot()
+        );
+    }
+
+    /**
+     * Package-private constructor for deterministic unit tests across Minecraft versions and platforms.
+     */
+    VersionManager(String version,
+                   String bukkitVersion,
+                   boolean legacyVersion,
+                   boolean folia,
+                   boolean mohist,
+                   boolean paper,
+                   boolean spigot) {
+        this.version = version != null ? version : "";
+        this.isLegacyVersion = legacyVersion;
+        this.parsedMinecraftVersion = parseMinecraftVersion(bukkitVersion, this.version);
+        this.minecraftVersion = formatMinecraftVersion(this.parsedMinecraftVersion);
+
+        this.isFolia = folia;
+        this.isMohist = mohist;
+        this.isPaper = paper || folia;
+        // Paper 26.4+ removes org.spigotmc.SpigotConfig; Paper/Folia are never plain CraftBukkit.
+        this.isBukkit = !this.isPaper && !this.isFolia && !spigot;
+
         // TODO(2027.4.9.1): Remove pre-1.20 capability flags and simplify feature detection; retain 1.20+ gates.
-        this.hasConfigContains = !is_v1_7() && !is_v1_8() && !is_v1_9();
-        this.hasAPIVersion = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12();
-        this.hasBlockData = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12();
-        this.hasPersistentData = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13();
-        this.hasScoreboardTags = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10();
-        this.hasHexColors = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !isBukkit();
-        this.hasCompassMeta = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11()
-                && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15()
-                && !version.matches("(?i)v1_16_R1|");
-        this.hasSwingHand = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15();
-        this.hasWorldHeight = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16();
-        this.hasSecondHand = !is_v1_7() && !is_v1_8();
-        this.hasEnchantmentCurse = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10();
-        this.hasParticle = !is_v1_7() && !is_v1_8();
-        this.isPost1_20_5 = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18() && !is_v1_19() && !is_v1_20();
-        this.isPost1_21_9 = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18() && !is_v1_19() && !is_v1_20() && !is_v1_21();
-
-        this.hasTextDisplays = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18();
-
-        try {
-            Class.forName("org.spigotmc.SpigotConfig", false, getClass().getClassLoader());
-            this.isBukkit = false;
-        } catch (ClassNotFoundException ignored) {
-            this.isBukkit = true;
+        if (this.parsedMinecraftVersion != null) {
+            this.hasConfigContains = isAtLeast(1, 10, 0);
+            this.hasAPIVersion = isAtLeast(1, 13, 0);
+            this.hasBlockData = isAtLeast(1, 13, 0);
+            this.hasPersistentData = isAtLeast(1, 14, 0);
+            this.hasScoreboardTags = isAtLeast(1, 11, 0);
+            this.hasHexColors = isAtLeast(1, 16, 0) && !isBukkit();
+            this.hasCompassMeta = isAtLeast(1, 16, 2) || (isAtLeast(1, 16, 0) && !this.version.matches("(?i)v1_16_R1"));
+            this.hasSwingHand = isAtLeast(1, 16, 0);
+            this.hasWorldHeight = isAtLeast(1, 17, 0);
+            this.hasSecondHand = isAtLeast(1, 9, 0);
+            this.hasEnchantmentCurse = isAtLeast(1, 11, 0);
+            this.hasParticle = isAtLeast(1, 9, 0);
+            this.isPost1_20_5 = isAtLeast(1, 20, 5);
+            this.isPost1_21_9 = isAtLeast(1, 21, 9);
+            this.hasTextDisplays = isAtLeast(1, 19, 4);
+        } else {
+            this.hasConfigContains = !is_v1_7() && !is_v1_8() && !is_v1_9();
+            this.hasAPIVersion = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12();
+            this.hasBlockData = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12();
+            this.hasPersistentData = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13();
+            this.hasScoreboardTags = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10();
+            this.hasHexColors = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15() && !isBukkit();
+            this.hasCompassMeta = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11()
+                    && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15()
+                    && !this.version.matches("(?i)v1_16_R1");
+            this.hasSwingHand = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15();
+            this.hasWorldHeight = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16();
+            this.hasSecondHand = !is_v1_7() && !is_v1_8();
+            this.hasEnchantmentCurse = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10();
+            this.hasParticle = !is_v1_7() && !is_v1_8();
+            this.isPost1_20_5 = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18() && !is_v1_19() && !is_v1_20();
+            this.isPost1_21_9 = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18() && !is_v1_19() && !is_v1_20() && !is_v1_21();
+            this.hasTextDisplays = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                    && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18();
         }
+    }
 
+    private static boolean hasClass(String className) {
         try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false, getClass().getClassLoader());
-            this.isFolia = true;
-        } catch (ClassNotFoundException ignored) {
-            this.isFolia = false;
+            Class.forName(className, false, VersionManager.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
         }
+    }
 
-        try {
-            Class.forName("com.mohistmc.config.MohistConfigUtil", false, getClass().getClassLoader());
-            this.isMohist = true;
-        } catch (ClassNotFoundException ignored) {
-            this.isMohist = false;
-        }
+    private static boolean detectFolia() {
+        return hasClass("io.papermc.paper.threadedregions.RegionizedServer");
+    }
 
+    private static boolean detectMohist() {
+        return hasClass("com.mohistmc.config.MohistConfigUtil");
+    }
+
+    private static boolean detectPaper() {
+        return hasClass("io.papermc.paper.configuration.ServerConfiguration")
+                || hasClass("io.papermc.paper.ServerBuildInfo")
+                || hasClass("io.papermc.paper.configuration.Configuration")
+                || hasClass("com.destroystokyo.paper.PaperConfig");
+    }
+
+    private static boolean detectSpigot() {
+        return hasClass("org.spigotmc.SpigotConfig")
+                || hasClass("org.bukkit.Server$Spigot");
+    }
+
+    private static boolean detectLegacyPackage() {
         try {
-            Class.forName("io.papermc.paper.configuration.ServerConfiguration", false, getClass().getClassLoader());
-            this.isPaper = true;
-        } catch (ClassNotFoundException ignored) {
-            this.isPaper = false;
+            String[] parts = Bukkit.getServer().getClass().getPackage().getName().split("\\.");
+            return parts.length > 3 && LEGACY_NMS_PACKAGE_PATTERN.matcher(parts[3]).matches();
+        } catch (Throwable ignored) {
+            return false;
         }
+    }
+
+    private static String detectServerVersion() {
+        try {
+            String[] parts = Bukkit.getServer().getClass().getPackage().getName().split("\\.");
+            if (parts.length > 3 && LEGACY_NMS_PACKAGE_PATTERN.matcher(parts[3]).matches()) {
+                return parts[3];
+            }
+            return Bukkit.getServer().getVersion();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String safeGetBukkitVersion() {
+        try {
+            return Bukkit.getServer().getBukkitVersion();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Parses a Minecraft semantic version from {@code Bukkit#getBukkitVersion()} or {@code Bukkit#getVersion()}.
+     * Supports both classic {@code 1.x.y} versions (e.g. {@code 1.21.11-R0.1-SNAPSHOT}) and
+     * year-based {@code 26.x.y} versions (e.g. {@code 26.3-R0.1-SNAPSHOT}, {@code 26.4.1-R0.1-SNAPSHOT}).
+     *
+     * @param bukkitVersion the Bukkit version string (nullable)
+     * @param serverVersion the server implementation version string (nullable)
+     * @return a 3-element {@code [major, minor, patch]} array, or {@code null} if not parseable
+     */
+    public static int[] parseMinecraftVersion(String bukkitVersion, String serverVersion) {
+        if (bukkitVersion != null && !bukkitVersion.isBlank()) {
+            Matcher m = SEMVER_PREFIX_PATTERN.matcher(bukkitVersion.trim());
+            if (m.find()) {
+                return toVersionTriple(m);
+            }
+        }
+        if (serverVersion != null && !serverVersion.isBlank()) {
+            Matcher mc = MC_PARENS_PATTERN.matcher(serverVersion);
+            if (mc.find()) {
+                return toVersionTriple(mc);
+            }
+            Matcher prefix = SEMVER_PREFIX_PATTERN.matcher(serverVersion.trim());
+            if (prefix.find()) {
+                return toVersionTriple(prefix);
+            }
+        }
+        return null;
+    }
+
+    private static int[] toVersionTriple(Matcher m) {
+        int major = Integer.parseInt(m.group(1));
+        int minor = Integer.parseInt(m.group(2));
+        int patch = (m.group(3) != null && !m.group(3).isEmpty()) ? Integer.parseInt(m.group(3)) : 0;
+        return new int[]{major, minor, patch};
+    }
+
+    private static String formatMinecraftVersion(int[] parts) {
+        if (parts == null || parts.length < 3) {
+            return null;
+        }
+        return parts[2] > 0 ? parts[0] + "." + parts[1] + "." + parts[2] : parts[0] + "." + parts[1];
+    }
+
+    /**
+     * Compares two {@code [major, minor, patch]} version triples.
+     *
+     * @param left  first version triple
+     * @param right second version triple
+     * @return negative if {@code left < right}, zero if equal, positive if {@code left > right}
+     */
+    public static int compareMinecraftVersion(int[] left, int[] right) {
+        if (left == null && right == null) return 0;
+        if (left == null) return -1;
+        if (right == null) return 1;
+        int cmp = Integer.compare(left[0], right[0]);
+        if (cmp != 0) return cmp;
+        cmp = Integer.compare(left[1], right[1]);
+        if (cmp != 0) return cmp;
+        return Integer.compare(left[2], right[2]);
+    }
+
+    /**
+     * Returns the parsed Minecraft version string (e.g. {@code "26.4.1"} or {@code "26.3"}), or {@link #getVersion()}
+     * if semantic parsing was unavailable.
+     *
+     * @return the Minecraft version string
+     */
+    public String getMinecraftVersion() {
+        return minecraftVersion != null ? minecraftVersion : version;
+    }
+
+    /**
+     * Returns the parsed major Minecraft version number (e.g. {@code 26} or {@code 1}), or {@code -1} if unknown.
+     *
+     * @return major version number or {@code -1}
+     */
+    public int getMajorVersion() {
+        return parsedMinecraftVersion != null ? parsedMinecraftVersion[0] : -1;
+    }
+
+    /**
+     * Returns the parsed minor Minecraft version number (e.g. {@code 4} for {@code 26.4.1}), or {@code -1} if unknown.
+     *
+     * @return minor version number or {@code -1}
+     */
+    public int getMinorVersion() {
+        return parsedMinecraftVersion != null ? parsedMinecraftVersion[1] : -1;
+    }
+
+    /**
+     * Returns the parsed patch Minecraft version number (e.g. {@code 1} for {@code 26.4.1}), or {@code -1} if unknown.
+     *
+     * @return patch version number or {@code -1}
+     */
+    public int getPatchVersion() {
+        return parsedMinecraftVersion != null ? parsedMinecraftVersion[2] : -1;
+    }
+
+    /**
+     * Checks whether the running server is at least the specified Minecraft version.
+     *
+     * @param major major version (e.g. {@code 26} or {@code 1})
+     * @param minor minor version (e.g. {@code 4} or {@code 21})
+     * @param patch patch version (e.g. {@code 1} or {@code 9})
+     * @return {@code true} if the parsed server version is {@code >= major.minor.patch}
+     */
+    public boolean isAtLeast(int major, int minor, int patch) {
+        if (parsedMinecraftVersion == null) {
+            return false;
+        }
+        return compareMinecraftVersion(parsedMinecraftVersion, new int[]{major, minor, patch}) >= 0;
     }
 
     /**
@@ -242,13 +450,7 @@ public class VersionManager {
      * @return The server version string.
      */
     public String getVersion() {
-        try {
-            this.isLegacyVersion = true;
-            return Bukkit.getServer().getClass().getPackage().getName().split("\\.")[3];
-        } catch (Exception e) {
-            this.isLegacyVersion = false;
-            return Bukkit.getServer().getVersion();
-        }
+        return version;
     }
 
     /**

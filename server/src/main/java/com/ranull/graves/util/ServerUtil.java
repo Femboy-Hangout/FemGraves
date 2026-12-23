@@ -87,6 +87,15 @@ public class ServerUtil {
         stringList.add("Implementation Name: " + plugin.getServer().getName());
         stringList.add("Implementation Version: " + plugin.getServer().getVersion());
         stringList.add("Bukkit Version: " + plugin.getServer().getBukkitVersion());
+        if (plugin.getVersionManager() != null) {
+            stringList.add("Parsed Minecraft Version: " + plugin.getVersionManager().getMinecraftVersion()
+                    + " (Paper=" + plugin.getVersionManager().isPaper()
+                    + ", Folia=" + plugin.getVersionManager().isFolia()
+                    + ", Bukkit=" + plugin.getVersionManager().isBukkit() + ")");
+        }
+        if (plugin.getIntegrationManager() != null && plugin.getIntegrationManager().hasCrossplaySupport()) {
+            stringList.add("Crossplay Bridges: " + plugin.getIntegrationManager().getCrossplaySupport().getSummary());
+        }
         try {
             stringList.add("NMS Version: " + getNmsVersion(plugin.getServer()));
         } catch (Exception e) {
