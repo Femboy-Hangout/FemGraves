@@ -93,6 +93,21 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Install bundled local Maven libraries
+        run: |
+          sed -i 's/\r$//' build-libs.sh
+          for attempt in 1 2 3; do
+            if bash build-libs.sh; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "build-libs.sh failed after 3 attempts"
+              exit 1
+            fi
+            echo "build-libs.sh failed (attempt ${attempt}/3); retrying in $((attempt * 20))s..."
+            sleep $((attempt * 20))
+          done
+
       - name: Build and test all modules
         env:
           VERSION: ${{ steps.meta.outputs.version }}
