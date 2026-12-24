@@ -9,11 +9,9 @@ import org.bukkit.event.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,37 +45,12 @@ public final class KeepInventoryDetector {
 
         try {
             HandlerList list = PlayerDeathEvent.getHandlerList();
-            RegisteredListener[] regs = list.getRegisteredListeners().clone();
-            Map<Listener, List<RegisteredListener>> byListener = new LinkedHashMap<>();
+            for (RegisteredListener original : list.getRegisteredListeners().clone()) {
+                if (original.getPlugin() != target || original instanceof WatchedListener) continue;
 
-            Field execField = RegisteredListener.class.getDeclaredField("executor");
-            execField.setAccessible(true);
-
-            for (RegisteredListener r : regs) {
-                if (r.getPlugin() != target) continue;
-                EventExecutor ex = (EventExecutor) execField.get(r);
-                if (ex instanceof Wrapper) continue;
-                byListener.computeIfAbsent(r.getListener(), k -> new ArrayList<>()).add(r);
-            }
-
-            if (byListener.isEmpty()) return;
-
-            PluginManager pm = Bukkit.getPluginManager();
-            for (Map.Entry<Listener, List<RegisteredListener>> entry : byListener.entrySet()) {
-                Listener listener = entry.getKey();
-                List<RegisteredListener> rs = entry.getValue();
-
-                list.unregister(listener);
-
-                for (RegisteredListener r : rs) {
-                    final Plugin owner = r.getPlugin();
-                    final EventPriority priority = r.getPriority();
-                    final boolean ignoreCancelled = r.isIgnoringCancelled();
-                    final EventExecutor original = (EventExecutor) execField.get(r);
-
-                    EventExecutor wrapper = new Wrapper(original, owner, priority);
-                    pm.registerEvent(PlayerDeathEvent.class, listener, priority, wrapper, owner, ignoreCancelled);
-                }
+                RegisteredListener watched = new WatchedListener(original);
+                list.unregister(original);
+                list.register(watched);
             }
         } catch (Throwable t) {
             HOOKED.remove(key);
@@ -91,20 +64,10 @@ public final class KeepInventoryDetector {
         HOOKED.remove(target.getName());
     }
 
-    private static void wrapAllExcept(Plugin self) throws Exception {
-        HandlerList list = PlayerDeathEvent.getHandlerList();
-        RegisteredListener[] snapshot = list.getRegisteredListeners().clone();
-
-        Field execField = RegisteredListener.class.getDeclaredField("executor");
-        execField.setAccessible(true);
-
-        LinkedHashSet<Plugin> owners = new LinkedHashSet<>();
-        for (RegisteredListener r : snapshot) {
-            Plugin owner = r.getPlugin();
-            if (owner == self) continue;
-            EventExecutor ex = (EventExecutor) execField.get(r);
-            if (ex instanceof Wrapper) continue;
-            owners.add(owner);
+    private static void wrapAllExcept(Plugin self) {
+        Set<Plugin> owners = new LinkedHashSet<>();
+        for (RegisteredListener r : PlayerDeathEvent.getHandlerList().getRegisteredListeners()) {
+            if (r.getPlugin() != self) owners.add(r.getPlugin());
         }
 
         for (Plugin owner : owners) {
@@ -133,28 +96,34 @@ public final class KeepInventoryDetector {
         }
     }
 
-    private static final class Wrapper implements EventExecutor {
-        private final EventExecutor delegate;
+    private static final class WatchedListener extends RegisteredListener {
+        private WatchedListener(RegisteredListener original) {
+            super(original.getListener(), new Watcher(original), original.getPriority(), original.getPlugin(), original.isIgnoringCancelled());
+        }
+    }
+
+    private static final class Watcher implements EventExecutor {
+        private final RegisteredListener original;
         private final Plugin owner;
         private final EventPriority priority;
 
-        private Wrapper(EventExecutor delegate, Plugin owner, EventPriority priority) {
-            this.delegate = delegate;
-            this.owner = owner;
-            this.priority = priority;
+        private Watcher(RegisteredListener original) {
+            this.original = original;
+            this.owner = original.getPlugin();
+            this.priority = original.getPriority();
         }
 
         @Override
         public void execute(@NotNull Listener l, @NotNull Event e) throws EventException {
             if (!(e instanceof PlayerDeathEvent pd)) {
-                delegate.execute(l, e);
+                original.callEvent(e);
                 return;
             }
 
             boolean beforeKeepInventory = safeGetKeepInventory(pd, false);
             boolean beforeKeepLevel = safeGetKeepLevel(pd, false);
 
-            delegate.execute(l, e);
+            original.callEvent(e);
 
             boolean afterKeepInventory = safeGetKeepInventory(pd, beforeKeepInventory);
             boolean afterKeepLevel = safeGetKeepLevel(pd, beforeKeepLevel);
