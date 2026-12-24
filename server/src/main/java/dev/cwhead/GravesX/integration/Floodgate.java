@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ranull.graves.Graves;
 import com.ranull.graves.type.Grave;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.geysermc.floodgate.api.FloodgateApi;
 import org.geysermc.floodgate.api.player.FloodgatePlayer;
@@ -292,8 +291,7 @@ public class Floodgate {
     public boolean isBedrockName(String name) {
         if (name == null || name.isEmpty()) return false;
 
-        Player online = Bukkit.getPlayerExact(name);
-        if (online != null && isBedrockSkinOwner(online.getUniqueId())) return true;
+        if (findOnlineBedrockPlayer(name) != null) return true;
 
         String prefix = getUsernamePrefix();
         return !prefix.isEmpty() && name.startsWith(prefix) && name.length() > prefix.length();
@@ -310,8 +308,14 @@ public class Floodgate {
     public CompletableFuture<BedrockSkin> fetchSkinByName(String name) {
         if (!isBedrockName(name)) return CompletableFuture.completedFuture(null);
 
-        Player online = Bukkit.getPlayerExact(name);
-        if (online != null && isBedrockSkinOwner(online.getUniqueId())) return fetchSkin(online.getUniqueId());
+        FloodgatePlayer online = findOnlineBedrockPlayer(name);
+        if (online != null) {
+            try {
+                return fetchSkinByXuid(Long.parseLong(online.getXuid()));
+            } catch (NumberFormatException ignored) {
+                // fall through to the gamertag lookup
+            }
+        }
 
         String prefix = getUsernamePrefix();
         String gamertag = !prefix.isEmpty() && name.startsWith(prefix) ? name.substring(prefix.length()) : name;
@@ -339,6 +343,22 @@ public class Floodgate {
         grave.setOwnerTextureSignature(skin.signature());
         plugin.getDataManager().updateGrave(grave, "owner_texture", skin.value());
         plugin.getDataManager().updateGrave(grave, "owner_texture_signature", skin.signature());
+    }
+
+    /**
+     * Finds an online, unlinked Bedrock player by Java username using Floodgate's own player list
+     *
+     * @param name the Java username, e.g. {@code .Steve}
+     * @return the Floodgate player, or null
+     */
+    private FloodgatePlayer findOnlineBedrockPlayer(String name) {
+        try {
+            for (FloodgatePlayer player : floodgateApi.getPlayers()) {
+                if (!player.isLinked() && name.equalsIgnoreCase(player.getJavaUsername())) return player;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        return null;
     }
 
     private String getUsernamePrefix() {
