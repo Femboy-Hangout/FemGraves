@@ -221,13 +221,6 @@ public class VersionManager {
                 && !version.matches("(?i)v1_19_R1|v1_19_R2");
 
         try {
-            Class.forName("org.spigotmc.SpigotConfig", false, getClass().getClassLoader());
-            this.isBukkit = false;
-        } catch (ClassNotFoundException ignored) {
-            this.isBukkit = true;
-        }
-
-        try {
             Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false, getClass().getClassLoader());
             this.isFolia = true;
         } catch (ClassNotFoundException ignored) {
@@ -241,16 +234,31 @@ public class VersionManager {
             this.isMohist = false;
         }
 
-        try {
-            Class.forName("io.papermc.paper.configuration.ServerConfiguration", false, getClass().getClassLoader());
-            this.isPaper = true;
-        } catch (ClassNotFoundException ignored) {
-            this.isPaper = false;
-        }
+        this.isPaper = hasClass("io.papermc.paper.ServerBuildInfo")
+                || hasClass("io.papermc.paper.configuration.GlobalConfiguration")
+                || hasClass("io.papermc.paper.configuration.ServerConfiguration")
+                || hasClass("com.destroystokyo.paper.PaperConfig");
+
+        this.isBukkit = !isPaper && !hasClass("org.spigotmc.SpigotConfig");
 
         // Needs isBukkit, so it is set after platform detection.
         this.hasHexColors = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
                 && !is_v1_13() && !is_v1_14() && !is_v1_15() && !isBukkit();
+    }
+
+    /**
+     * Checks whether a class exists on the server without initializing it.
+     *
+     * @param className Fully qualified class name.
+     * @return True if the class exists, otherwise false.
+     */
+    private boolean hasClass(String className) {
+        try {
+            Class.forName(className, false, getClass().getClassLoader());
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
     }
 
     /**
