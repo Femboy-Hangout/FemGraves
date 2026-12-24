@@ -17,6 +17,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Utility class for handling player skins and textures.
@@ -27,6 +28,46 @@ public final class SkinTextureUtil {
     private static volatile String GAMEPROFILE_METHOD;
 
     /**
+     * Name used for a profile when nothing valid is left after sanitizing.
+     */
+    public static final String DEFAULT_PROFILE_NAME = "GravesX";
+
+    private static final Pattern VALID_PROFILE_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    private static final Pattern INVALID_PROFILE_NAME_CHARS = Pattern.compile("[^A-Za-z0-9_]");
+    private static final Pattern COLOR_CODE = Pattern.compile("\u00A7.");
+
+    /**
+     * Checks whether a name is a valid Java profile name: 1–16 characters of {@code A-Z a-z 0-9 _}.
+     * Use this before looking a player up by name; Bedrock (Floodgate) names such as {@code .Steve} and
+     * mob names such as {@code Zombie Villager} are not valid.
+     *
+     * @param name the name (nullable)
+     * @return true if the name is valid
+     */
+    public static boolean isValidProfileName(String name) {
+        return name != null && VALID_PROFILE_NAME.matcher(name).matches();
+    }
+
+    /**
+     * Turns any name into a valid profile name, so creating a profile never throws
+     * {@link IllegalArgumentException}. Spaces and dashes become {@code _}, other invalid characters
+     * (such as a Floodgate {@code .} or {@code *} prefix) and colour codes are dropped, and the result is cut to 16 characters.
+     * Only use the result as a label: it may match a different real player, so never look a player up by it.
+     *
+     * @param name the name (nullable)
+     * @return a valid profile name, or {@link #DEFAULT_PROFILE_NAME} if nothing valid is left
+     */
+    public static String sanitizeProfileName(String name) {
+        if (name == null) return DEFAULT_PROFILE_NAME;
+        if (isValidProfileName(name)) return name;
+
+        String sanitized = INVALID_PROFILE_NAME_CHARS.matcher(
+                COLOR_CODE.matcher(name).replaceAll("").trim().replaceAll("[\\s-]+", "_")).replaceAll("");
+        if (sanitized.length() > 16) sanitized = sanitized.substring(0, 16);
+        return sanitized.isEmpty() ? DEFAULT_PROFILE_NAME : sanitized;
+    }
+
+    /**
      * Sets the texture of a Skull block.
      *
      * @param skull  The Skull block.
@@ -35,7 +76,7 @@ public final class SkinTextureUtil {
      */
     public static void setSkullBlockTexture(Skull skull, String name, String base64) {
         try {
-            GameProfile gameProfile = new GameProfile(UUID.randomUUID(), name);
+            GameProfile gameProfile = new GameProfile(UUID.randomUUID(), sanitizeProfileName(name));
 
             try {
                 gameProfile.properties().put("textures", new Property("textures", base64));
@@ -82,7 +123,7 @@ public final class SkinTextureUtil {
      */
     public static void setSkullBlockTexture(SkullMeta skullMeta, String name, String base64) {
         try {
-            GameProfile gameProfile = new GameProfile(UUID.randomUUID(), name);
+            GameProfile gameProfile = new GameProfile(UUID.randomUUID(), sanitizeProfileName(name));
 
             try {
                 gameProfile.properties().put("textures", new Property("textures", base64));

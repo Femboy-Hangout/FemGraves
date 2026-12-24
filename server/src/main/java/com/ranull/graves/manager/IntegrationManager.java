@@ -530,12 +530,17 @@ public class IntegrationManager {
     }
 
     /**
-     * Returns whether you are using floodgate.
+     * Returns whether Floodgate can be used right now: the integration is loaded, it is still enabled in the
+     * config, and the Floodgate plugin is still enabled (it can be disabled after GravesX hooked into it).
      *
-     * @return The boolean value of floodgate.
+     * @return True if Floodgate can be used, otherwise false.
      */
     public boolean hasFloodgate() {
-        return floodgate != null;
+        if (floodgate == null) return false;
+        if (!plugin.getConfig().getBoolean("settings.integration.floodgate.enabled", true)) return false;
+
+        Plugin floodgatePlugin = plugin.getServer().getPluginManager().getPlugin("floodgate");
+        return floodgatePlugin != null && floodgatePlugin.isEnabled();
     }
 
     /**

@@ -2,6 +2,7 @@ package dev.cwhead.GravesX.util;
 
 import com.ranull.graves.util.Base64Util;
 import com.ranull.skulltextureapi.SkullTextureAPI;
+import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Skull;
 import org.bukkit.entity.Entity;
@@ -22,7 +23,7 @@ public class SkinTextureUtil_post_1_21_9 {
 
     /** Create a PlayerProfile with a custom Base64 texture */
     private static PlayerProfile createProfileWithTexture(String name, String base64) {
-        PlayerProfile profile = Bukkit.createPlayerProfile(UUID.randomUUID(), name);
+        PlayerProfile profile = Bukkit.createPlayerProfile(UUID.randomUUID(), SkinTextureUtil.sanitizeProfileName(name));
         PlayerTextures textures = profile.getTextures();
         textures.setSkin(Base64Util.extractSkinURL(base64));
         profile.setTextures(textures);
@@ -98,7 +99,7 @@ public class SkinTextureUtil_post_1_21_9 {
     }
 
     public static PlayerProfile createProfileFromTextureString(UUID uuid, String name, String textureOrBase64OrHash) {
-        PlayerProfile profile = Bukkit.createPlayerProfile(uuid, name);
+        PlayerProfile profile = Bukkit.createPlayerProfile(uuid, SkinTextureUtil.sanitizeProfileName(name));
 
         try {
             if (textureOrBase64OrHash == null || textureOrBase64OrHash.isEmpty()) return profile;

@@ -4,6 +4,7 @@ import com.ranull.graves.Graves;
 import com.ranull.graves.data.BlockData;
 import com.ranull.graves.type.Grave;
 import com.ranull.graves.util.BlockFaceUtil;
+import dev.cwhead.GravesX.util.HeadOwnerResolver;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
 import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.*;
@@ -245,16 +246,13 @@ public class CompatibilityMaterialData implements Compatibility {
                     }
                 }
 
-            } else if (headType == 2 && headName != null && headName.length() <= 16) {
-                try {
-                    skull.setOwningPlayer(plugin.getServer().getOfflinePlayer(headName));
-                } catch (NoSuchMethodError | NoClassDefFoundError e) {
-                    skull.setOwner(headName);
-                }
+            } else if (headType == 2) {
+                HeadOwnerResolver.applyOwnerByName(plugin, skull, headName, null, null, null);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to use new skull method; falling back. Reason: " + e.getMessage());
-            skull.setOwner(grave.getOwnerName());
+            HeadOwnerResolver.applyOwnerByName(plugin, skull, grave.getOwnerName(), grave.getOwnerType(),
+                    grave.getOwnerTexture(), null);
         }
 
         skull.update();

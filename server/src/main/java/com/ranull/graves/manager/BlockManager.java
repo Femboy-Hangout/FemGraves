@@ -8,6 +8,7 @@ import com.ranull.graves.type.Grave;
 import com.ranull.graves.util.LocationUtil;
 import com.ranull.graves.util.MaterialUtil;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
+import dev.cwhead.GravesX.util.HeadOwnerResolver;
 import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -318,10 +319,7 @@ public class BlockManager {
                             } catch (Throwable ignored) {
                             }
                         } else if (on != null && !on.isEmpty()) {
-                            try {
-                                skull.setOwningPlayer(plugin.getServer().getOfflinePlayer(on));
-                            } catch (Throwable ignored) {
-                            }
+                            HeadOwnerResolver.applyOwnerByName(plugin, skull, on, null, null, null);
                         }
                     } catch (Throwable ignored) {
                     }

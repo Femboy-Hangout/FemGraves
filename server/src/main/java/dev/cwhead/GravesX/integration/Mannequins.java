@@ -1,5 +1,6 @@
 package dev.cwhead.GravesX.integration;
 
+import me.jay.GravesX.util.SkinTextureUtil;
 import com.ranull.graves.Graves;
 import com.ranull.graves.data.EntityData;
 import com.ranull.graves.manager.EntityDataManager;
@@ -351,6 +352,24 @@ public final class Mannequins extends EntityDataManager {
         final String texturesBase64 = toValidBase64Texture(grave.getOwnerTexture());
         final String sig = safeString(grave::getOwnerTextureSignature);
 
+        if (texturesBase64.isEmpty() && plugin.getIntegrationManager().hasFloodgate()
+                && plugin.getIntegrationManager().getFloodgate().isBedrockSkinOwner(owner)) {
+            final String name = username;
+            plugin.debugMessage("[Mannequins] applySkin: Bedrock owner; fetching skin from GeyserMC", 1);
+            plugin.getIntegrationManager().getFloodgate().fetchSkin(owner).thenAccept(skin ->
+                    plugin.getSchedulerManager().runTask(mannequin, () -> {
+                        plugin.getIntegrationManager().getFloodgate().storeSkin(grave, skin);
+                        if (!mannequin.isValid()) return;
+                        applySkin(mannequin, owner, name,
+                                skin != null ? skin.value() : "", skin != null ? skin.signature() : null);
+                    }));
+            return;
+        }
+
+        applySkin(mannequin, owner, username, texturesBase64, sig);
+    }
+
+    private void applySkin(LivingEntity mannequin, UUID owner, String username, String texturesBase64, String sig) {
         // Paper mannequin: setProfile(ResolvableProfile)
         if (setProfile != null) {
             String ptName = setProfile.getParameterTypes()[0].getName();
@@ -390,6 +409,15 @@ public final class Mannequins extends EntityDataManager {
                 // If we have textures, avoid network
                 if (texturesBase64 != null && !texturesBase64.isEmpty()) {
                     resolved = PaperSkin.buildResolvedFromTextures(username, texturesBase64, sig);
+                } else if (!SkinTextureUtil.isValidProfileName(username)) {
+                    // Not a Java name (Bedrock or too long): Mojang cannot resolve it, so try the Bedrock way.
+                    Floodgate.BedrockSkin skin = plugin.getIntegrationManager().hasFloodgate()
+                            ? plugin.getIntegrationManager().getFloodgate().fetchSkinByName(username)
+                                    .get(PROFILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            : null;
+                    resolved = skin != null
+                            ? PaperSkin.buildResolvedFromTextures(username, skin.value(), skin.signature())
+                            : PaperSkin.buildResolvedDefault(username);
                 } else {
                     // Otherwise, do update() with timeout like the example plugin
                     CompletableFuture<Object> fut = CompletableFuture.supplyAsync(() -> PaperSkin.buildResolvedFromLookup(username));
@@ -513,7 +541,7 @@ public final class Mannequins extends EntityDataManager {
         static Object buildResolvedFromTextures(String username, String texturesBase64, String sig) {
             try {
                 // Paper legacy profile
-                com.destroystokyo.paper.profile.PlayerProfile profile = (com.destroystokyo.paper.profile.PlayerProfile) Bukkit.createPlayerProfile(username);
+                com.destroystokyo.paper.profile.PlayerProfile profile = (com.destroystokyo.paper.profile.PlayerProfile) Bukkit.createPlayerProfile(SkinTextureUtil.sanitizeProfileName(username));
 
                 // inject textures property
                 if (sig != null && !sig.isEmpty()) {
@@ -532,6 +560,7 @@ public final class Mannequins extends EntityDataManager {
         }
 
         static Object buildResolvedFromLookup(String username) {
+            if (!SkinTextureUtil.isValidProfileName(username)) return buildResolvedDefault(username);
             try {
                 com.destroystokyo.paper.profile.PlayerProfile profile = (com.destroystokyo.paper.profile.PlayerProfile) Bukkit.createPlayerProfile(username);
                 profile.update(); // Mojang lookup
@@ -544,7 +573,7 @@ public final class Mannequins extends EntityDataManager {
         static Object buildResolvedDefault(String username) {
             try {
                 // Default profile (no update)
-                com.destroystokyo.paper.profile.PlayerProfile profile = (com.destroystokyo.paper.profile.PlayerProfile) Bukkit.createPlayerProfile(username);
+                com.destroystokyo.paper.profile.PlayerProfile profile = (com.destroystokyo.paper.profile.PlayerProfile) Bukkit.createPlayerProfile(SkinTextureUtil.sanitizeProfileName(username));
                 return io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(profile);
             } catch (NoClassDefFoundError | NoSuchMethodError e) {
                 return null;
@@ -564,7 +593,7 @@ public final class Mannequins extends EntityDataManager {
 
         static Object buildProfile(UUID uuid, String name, String textureString, String sigIgnored) {
             try {
-                PlayerProfile profile = Bukkit.createPlayerProfile(uuid, name);
+                PlayerProfile profile = Bukkit.createPlayerProfile(uuid, SkinTextureUtil.sanitizeProfileName(name));
 
                 URL skinUrl = extractSkinUrl(textureString);
                 if (skinUrl != null) {
