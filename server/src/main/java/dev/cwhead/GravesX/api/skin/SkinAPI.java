@@ -2,7 +2,6 @@ package dev.cwhead.GravesX.api.skin;
 
 import com.mojang.authlib.GameProfile;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
-import me.jay.GravesX.util.SkinSignatureUtil;
 import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.block.Skull;
 import org.bukkit.entity.Entity;
@@ -27,7 +26,7 @@ public class SkinAPI {
      * @return The skin signature of the player, or null if the entity is not a player or the signature could not be retrieved.
      */
     public static String getSkinSignature(@NotNull Entity entity) {
-        return SkinSignatureUtil.getSignature(entity);
+        return SkinTextureUtil.getSignature(entity);
     }
 
     /**

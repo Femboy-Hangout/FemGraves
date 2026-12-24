@@ -121,6 +121,16 @@ public final class SkinTextureUtil {
     }
 
     /**
+     * Retrieves the skin texture signature of an Entity.
+     *
+     * @param entity The entity from which to get the signature.
+     * @return The texture signature, or null if not found or the entity is not a player.
+     */
+    public static String getSignature(Entity entity) {
+        return entity instanceof Player player ? getSignature(getPlayerGameProfile(player)) : null;
+    }
+
+    /**
      * Retrieves the texture of an Entity.
      *
      * @param entity The entity from which to get the texture.
@@ -128,37 +138,7 @@ public final class SkinTextureUtil {
      */
     public static String getTexture(Entity entity) {
         if (entity instanceof Player) {
-            GameProfile gameProfile = getPlayerGameProfile((Player) entity);
-
-            if (gameProfile != null) {
-                try {
-                    PropertyMap propertyMap = gameProfile.properties();
-
-                    if (propertyMap.containsKey("textures")) {
-                        Collection<Property> propertyCollection = propertyMap.get("textures");
-                        try {
-                            return !propertyCollection.isEmpty()
-                                    ? propertyCollection.stream().findFirst().get().value() : null;
-                        } catch (NoSuchMethodError blah) {
-                            return !propertyCollection.isEmpty()
-                                    ? propertyCollection.stream().findFirst().get().getValue() : null;
-                        }
-                    }
-                } catch (NoSuchMethodError bleh) {
-                    PropertyMap propertyMap = gameProfile.getProperties();
-
-                    if (propertyMap.containsKey("textures")) {
-                        Collection<Property> propertyCollection = propertyMap.get("textures");
-                        try {
-                            return !propertyCollection.isEmpty()
-                                    ? propertyCollection.stream().findFirst().get().value() : null;
-                        } catch (NoSuchMethodError blah) {
-                            return !propertyCollection.isEmpty()
-                                    ? propertyCollection.stream().findFirst().get().getValue() : null;
-                        }
-                    }
-                }
-            }
+            return getTexture(getPlayerGameProfile((Player) entity));
         } else {
             Plugin skullTextureAPIPlugin = Bukkit.getServer().getPluginManager().getPlugin("SkullTextureAPI");
 
@@ -171,6 +151,126 @@ public final class SkinTextureUtil {
                         return base64;
                     }
                 } catch (NoSuchMethodError ignored) {
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Reads the texture of a skull item from its meta's {@code profile} field.
+     *
+     * @param skullMeta the skull meta
+     * @return the Base64 "textures" value, or null if none
+     */
+    public static String getSkullTexture(SkullMeta skullMeta) {
+        try {
+            Field profileField = skullMeta.getClass().getDeclaredField("profile");
+            profileField.setAccessible(true);
+            return getTexture(resolveGameProfile(profileField.get(skullMeta)));
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            Bukkit.getLogger().warning("Failed to read the SkullMeta texture. Cause: " + exception);
+            return null;
+        }
+    }
+
+    /**
+     * Returns the first "textures" property value of a GameProfile, handling both the
+     * {@code properties()}/{@code value()} and {@code getProperties()}/{@code getValue()} authlib APIs.
+     *
+     * @param gameProfile the profile (nullable)
+     * @return the Base64 "textures" value, or null if none
+     */
+    public static String getTexture(GameProfile gameProfile) {
+        Property property = getTexturesProperty(gameProfile);
+        if (property == null) return null;
+        try {
+            return property.value();
+        } catch (NoSuchMethodError ignored) {
+            return property.getValue();
+        }
+    }
+
+    /**
+     * Returns the signature of the first "textures" property of a GameProfile, handling both the
+     * {@code signature()} and {@code getSignature()} authlib APIs.
+     *
+     * @param gameProfile the profile (nullable)
+     * @return the "textures" signature, or null if none
+     */
+    public static String getSignature(GameProfile gameProfile) {
+        Property property = getTexturesProperty(gameProfile);
+        if (property == null) return null;
+        try {
+            return property.signature();
+        } catch (NoSuchMethodError ignored) {
+            return property.getSignature();
+        }
+    }
+
+    /**
+     * Returns the first "textures" property of a GameProfile, handling both the
+     * {@code properties()} and {@code getProperties()} authlib APIs.
+     *
+     * @param gameProfile the profile (nullable)
+     * @return the property, or null if none
+     */
+    private static Property getTexturesProperty(GameProfile gameProfile) {
+        if (gameProfile == null) return null;
+
+        PropertyMap propertyMap;
+        try {
+            propertyMap = gameProfile.properties();
+        } catch (NoSuchMethodError ignored) {
+            propertyMap = gameProfile.getProperties();
+        }
+
+        if (propertyMap == null || !propertyMap.containsKey("textures")) return null;
+
+        Collection<Property> propertyCollection = propertyMap.get("textures");
+        return propertyCollection.isEmpty() ? null : propertyCollection.iterator().next();
+    }
+
+    /**
+     * Resolves the {@link GameProfile} held in a skull's {@code profile} field.
+     * <p>
+     * Before 1.20.5 the field holds a GameProfile directly. From 1.20.5 it holds a
+     * {@code ResolvableProfile} wrapping it (accessor {@code gameProfile()} up to 1.21.8,
+     * {@code partialProfile()} from 1.21.9); other mappings are unwrapped by return/field type.
+     *
+     * @param profileObject value of the {@code profile} field (nullable)
+     * @return the GameProfile, or null if none could be found
+     */
+    public static GameProfile resolveGameProfile(Object profileObject) {
+        if (profileObject == null) return null;
+        if (profileObject instanceof GameProfile gameProfile) return gameProfile;
+
+        for (String name : new String[]{"partialProfile", "gameProfile"}) {
+            try {
+                Object result = profileObject.getClass().getMethod(name).invoke(profileObject);
+                if (result instanceof GameProfile gameProfile) return gameProfile;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+        }
+
+        for (Class<?> type = profileObject.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.getParameterCount() == 0 && GameProfile.class.isAssignableFrom(method.getReturnType())) {
+                    try {
+                        method.setAccessible(true);
+                        if (method.invoke(profileObject) instanceof GameProfile gameProfile) return gameProfile;
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    }
+                }
+            }
+            for (Field field : type.getDeclaredFields()) {
+                if (GameProfile.class.isAssignableFrom(field.getType())) {
+                    try {
+                        field.setAccessible(true);
+                        if (field.get(profileObject) instanceof GameProfile gameProfile) return gameProfile;
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    }
                 }
             }
         }

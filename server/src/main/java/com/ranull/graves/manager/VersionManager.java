@@ -1,11 +1,24 @@
 package com.ranull.graves.manager;
 
 import dev.cwhead.GravesX.compatibility.CompatibilityParticleEnum;
+import dev.cwhead.GravesX.exception.GravesXIllegalArgumentException;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.potion.PotionEffectType;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Manages version-specific functionality for the Graves plugin.
@@ -188,8 +201,6 @@ public class VersionManager {
         this.hasPersistentData = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
                 && !is_v1_13();
         this.hasScoreboardTags = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10();
-        this.hasHexColors = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
-                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !isBukkit();
         this.hasCompassMeta = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11()
                 && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15()
                 && !version.matches("(?i)v1_16_R1|");
@@ -205,7 +216,9 @@ public class VersionManager {
         this.isPost1_21_9 = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
                 && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18() && !is_v1_19() && !is_v1_20() && !is_v1_21();
 
-        this.hasTextDisplays = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18();
+        // TextDisplay was added in 1.19.4 (v1_19_R3); v1_19_R1 is 1.19-1.19.2 and v1_19_R2 is 1.19.3.
+        this.hasTextDisplays = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12() && !is_v1_13() && !is_v1_14() && !is_v1_15() && !is_v1_16() && !is_v1_17() && !is_v1_18()
+                && !version.matches("(?i)v1_19_R1|v1_19_R2");
 
         try {
             Class.forName("org.spigotmc.SpigotConfig", false, getClass().getClassLoader());
@@ -234,6 +247,10 @@ public class VersionManager {
         } catch (ClassNotFoundException ignored) {
             this.isPaper = false;
         }
+
+        // Needs isBukkit, so it is set after platform detection.
+        this.hasHexColors = !is_v1_7() && !is_v1_8() && !is_v1_9() && !is_v1_10() && !is_v1_11() && !is_v1_12()
+                && !is_v1_13() && !is_v1_14() && !is_v1_15() && !isBukkit();
     }
 
     /**
@@ -616,483 +633,360 @@ public class VersionManager {
     }
 
     /**
-     * Retrieves the appropriate particle type for the given version.
+     * Material names that changed after the 1.13 flattening. Each group is one item under every name it has
+     * had, oldest first, so the last entry is the newest; add a future rename to the end of its group.
+     * Verified against the API jars from 1.13 to 26.4.
+     */
+    private static final String[][] MATERIAL_RENAMES = {
+            {"SIGN", "OAK_SIGN"},                                       // 1.14
+            {"WALL_SIGN", "OAK_WALL_SIGN"},                             // 1.14
+            {"CACTUS_GREEN", "GREEN_DYE"},                              // 1.14
+            {"ROSE_RED", "RED_DYE"},                                    // 1.14
+            {"DANDELION_YELLOW", "YELLOW_DYE"},                         // 1.14
+            {"ZOMBIE_PIGMAN_SPAWN_EGG", "ZOMBIFIED_PIGLIN_SPAWN_EGG"},  // 1.16
+            {"GRASS_PATH", "DIRT_PATH"},                                // 1.17
+            {"GRASS", "SHORT_GRASS"},                                   // 1.20.3
+            {"SCUTE", "TURTLE_SCUTE"},                                  // 1.20.5
+            {"CHAIN", "IRON_CHAIN"},                                    // 1.21.9
+    };
+
+    /**
+     * Materials that do not exist on older versions, as {@code {material, fallback}}. One way only.
+     */
+    private static final String[][] MATERIAL_FALLBACKS = {
+            {"RECOVERY_COMPASS", "COMPASS"},                            // added 1.19
+    };
+
+    /**
+     * Pre-1.13 (1.8–1.12) names, as {@code {modern, legacy}}. Before 1.13 a modern name falls back to its
+     * legacy name; from 1.13 a legacy name falls back to its modern name. Verified against Bukkit's legacy
+     * material list.
+     */
+    private static final String[][] LEGACY_MATERIALS = {
+            {"PLAYER_HEAD", "SKULL_ITEM"}, {"PLAYER_WALL_HEAD", "SKULL"}, {"RECOVERY_COMPASS", "COMPASS"},
+            {"OAK_SIGN", "SIGN"}, {"OAK_WALL_SIGN", "WALL_SIGN"}, {"GRASS_BLOCK", "GRASS"},
+            {"SHORT_GRASS", "LONG_GRASS"}, {"DIRT_PATH", "GRASS_PATH"}, {"OAK_PLANKS", "WOOD"},
+            {"OAK_LOG", "LOG"}, {"OAK_LEAVES", "LEAVES"}, {"OAK_SAPLING", "SAPLING"}, {"OAK_SLAB", "STEP"},
+            {"OAK_STAIRS", "WOOD_STAIRS"}, {"OAK_FENCE", "FENCE"}, {"OAK_FENCE_GATE", "FENCE_GATE"},
+            {"OAK_DOOR", "WOOD_DOOR"}, {"OAK_TRAPDOOR", "TRAP_DOOR"}, {"OAK_PRESSURE_PLATE", "WOOD_PLATE"},
+            {"OAK_BUTTON", "WOOD_BUTTON"}, {"OAK_BOAT", "BOAT"}, {"COBWEB", "WEB"},
+            {"CRAFTING_TABLE", "WORKBENCH"}, {"WALL_TORCH", "TORCH"}, {"IRON_BARS", "IRON_FENCE"},
+            {"SPAWNER", "MOB_SPAWNER"}, {"NETHER_PORTAL", "PORTAL"}, {"END_PORTAL", "ENDER_PORTAL"},
+            {"END_PORTAL_FRAME", "ENDER_PORTAL_FRAME"}, {"END_STONE", "ENDER_STONE"},
+            {"TERRACOTTA", "HARD_CLAY"}, {"WHITE_WOOL", "WOOL"}, {"WHITE_BED", "BED"}, {"LILY_PAD", "WATER_LILY"},
+            {"CLOCK", "WATCH"}, {"GUNPOWDER", "SULPHUR"}, {"EXPERIENCE_BOTTLE", "EXP_BOTTLE"},
+            {"FIREWORK_ROCKET", "FIREWORK"}, {"FIRE_CHARGE", "FIREBALL"},
+            {"ENCHANTING_TABLE", "ENCHANTMENT_TABLE"}, {"ENCHANTED_GOLDEN_APPLE", "GOLDEN_APPLE"},
+            {"COOKED_PORKCHOP", "GRILLED_PORK"}, {"PORKCHOP", "PORK"}, {"COOKED_COD", "COOKED_FISH"},
+            {"COD", "RAW_FISH"}, {"WHEAT_SEEDS", "SEEDS"}, {"MELON_SLICE", "MELON"}, {"MELON", "MELON_BLOCK"},
+            {"MUSHROOM_STEW", "MUSHROOM_SOUP"}, {"WRITABLE_BOOK", "BOOK_AND_QUILL"}, {"REPEATER", "DIODE"},
+            {"COMPARATOR", "REDSTONE_COMPARATOR"}, {"REDSTONE_TORCH", "REDSTONE_TORCH_ON"},
+            {"NETHER_BRICKS", "NETHER_BRICK"}, {"NETHER_BRICK", "NETHER_BRICK_ITEM"},
+            {"STONE_BRICKS", "SMOOTH_BRICK"}, {"SNOWBALL", "SNOW_BALL"}, {"CARROT", "CARROT_ITEM"},
+            {"POTATO", "POTATO_ITEM"}, {"GLISTERING_MELON_SLICE", "SPECKLED_MELON"}, {"ENDER_EYE", "EYE_OF_ENDER"},
+            {"FILLED_MAP", "MAP"}, {"LEAD", "LEASH"}, {"TOTEM_OF_UNDYING", "TOTEM"}, {"POPPY", "RED_ROSE"},
+            {"DANDELION", "YELLOW_FLOWER"}, {"PISTON", "PISTON_BASE"}, {"STICKY_PISTON", "PISTON_STICKY_BASE"},
+            {"RAIL", "RAILS"}, {"COMMAND_BLOCK", "COMMAND"}, {"CARVED_PUMPKIN", "PUMPKIN"},
+            {"NETHER_QUARTZ_ORE", "QUARTZ_ORE"}, {"MYCELIUM", "MYCEL"}, {"BRICKS", "BRICK"}, {"BRICK", "CLAY_BRICK"},
+            {"COBBLESTONE_WALL", "COBBLE_WALL"}, {"GOLDEN_SWORD", "GOLD_SWORD"}, {"GOLDEN_PICKAXE", "GOLD_PICKAXE"},
+            {"GOLDEN_AXE", "GOLD_AXE"}, {"GOLDEN_SHOVEL", "GOLD_SPADE"}, {"GOLDEN_HOE", "GOLD_HOE"},
+            {"GOLDEN_HELMET", "GOLD_HELMET"}, {"GOLDEN_CHESTPLATE", "GOLD_CHESTPLATE"},
+            {"GOLDEN_LEGGINGS", "GOLD_LEGGINGS"}, {"GOLDEN_BOOTS", "GOLD_BOOTS"},
+            {"GOLDEN_HORSE_ARMOR", "GOLD_BARDING"}, {"IRON_HORSE_ARMOR", "IRON_BARDING"},
+            {"DIAMOND_HORSE_ARMOR", "DIAMOND_BARDING"}, {"WOODEN_SWORD", "WOOD_SWORD"},
+            {"WOODEN_PICKAXE", "WOOD_PICKAXE"}, {"WOODEN_AXE", "WOOD_AXE"}, {"WOODEN_SHOVEL", "WOOD_SPADE"},
+            {"WOODEN_HOE", "WOOD_HOE"}, {"STONE_SHOVEL", "STONE_SPADE"}, {"IRON_SHOVEL", "IRON_SPADE"},
+            {"DIAMOND_SHOVEL", "DIAMOND_SPADE"},
+    };
+
+    /**
+     * Particle names, oldest first (old vanilla command names, then Bukkit names, then the 1.20.5+ vanilla
+     * names), so the last entry is the newest; add a future rename to the end of its group.
+     * Verified against the API jars from 1.13 to 26.4.
+     */
+    private static final String[][] PARTICLE_RENAMES = {
+            {"REDDUST", "REDSTONE", "DUST"},
+            {"ENCHANTMENTTABLE", "ENCHANTMENT_TABLE", "ENCHANT"},
+            {"EXPLODE", "EXPLOSION_NORMAL", "POOF"},
+            {"LARGEEXPLODE", "LARGE_EXPLOSION", "EXPLOSION_LARGE", "EXPLOSION"},
+            {"HUGEEXPLOSION", "HUGE_EXPLOSION", "EXPLOSION_HUGE", "EXPLOSION_EMITTER"},
+            {"SMOKE_NORMAL", "SMOKE"},
+            {"LARGESMOKE", "SMOKE_LARGE", "LARGE_SMOKE"},
+            {"WATER_BUBBLE", "BUBBLE"},
+            {"WATER_SPLASH", "SPLASH"},
+            {"WATER_WAKE", "FISHING"},
+            {"DROPLET", "WATER_DROP", "RAIN"},
+            {"DRIPWATER", "DRIP_WATER", "DRIPPING_WATER"},
+            {"DRIPLAVA", "DRIP_LAVA", "DRIPPING_LAVA"},
+            {"DEPTHSUSPEND", "SUSPENDED_DEPTH", "SUSPENDED", "UNDERWATER"},
+            {"TOWNAURA", "TOWN_AURA", "MYCELIUM"},
+            {"ANGRYVILLAGER", "VILLAGER_ANGRY", "ANGRY_VILLAGER"},
+            {"HAPPYVILLAGER", "VILLAGER_HAPPY", "HAPPY_VILLAGER"},
+            {"SPELL", "EFFECT"},
+            {"SPELL_INSTANT", "INSTANT_EFFECT"},
+            {"SPELL_MOB_AMBIENT", "SPELL_MOB", "ENTITY_EFFECT"},
+            {"WITCHMAGIC", "SPELL_WITCH", "WITCH"},
+            {"MAGICCRIT", "CRIT_MAGIC", "ENCHANTED_HIT"},
+            {"ICONCRACK", "ITEM_CRACK", "ITEM"},
+            {"BLOCK_DUST", "BLOCK_CRACK", "BLOCK"},
+            {"SNOW_SHOVEL", "SNOWBALL", "ITEM_SNOWBALL"},               // ITEM_SNOWBALL removed in 26.4
+            {"SLIME", "ITEM_SLIME"},
+            {"FIREWORKS_SPARK", "FIREWORK"},
+            {"MOB_APPEARANCE", "ELDER_GUARDIAN"},
+            {"TOTEM", "TOTEM_OF_UNDYING"},
+            {"BARRIER", "LIGHT", "BLOCK_MARKER"},                       // merged in 1.18
+    };
+
+    /**
+     * Enchantment names, as {@code {Bukkit name before 1.20.5, vanilla name since}}.
+     */
+    private static final String[][] ENCHANTMENT_RENAMES = {
+            {"DURABILITY", "UNBREAKING"}, {"PROTECTION_ENVIRONMENTAL", "PROTECTION"},
+            {"PROTECTION_FIRE", "FIRE_PROTECTION"}, {"PROTECTION_FALL", "FEATHER_FALLING"},
+            {"PROTECTION_EXPLOSIONS", "BLAST_PROTECTION"}, {"PROTECTION_PROJECTILE", "PROJECTILE_PROTECTION"},
+            {"OXYGEN", "RESPIRATION"}, {"WATER_WORKER", "AQUA_AFFINITY"}, {"DAMAGE_ALL", "SHARPNESS"},
+            {"DAMAGE_UNDEAD", "SMITE"}, {"DAMAGE_ARTHROPODS", "BANE_OF_ARTHROPODS"}, {"DIG_SPEED", "EFFICIENCY"},
+            {"LOOT_BONUS_BLOCKS", "FORTUNE"}, {"LOOT_BONUS_MOBS", "LOOTING"}, {"ARROW_DAMAGE", "POWER"},
+            {"ARROW_KNOCKBACK", "PUNCH"}, {"ARROW_FIRE", "FLAME"}, {"ARROW_INFINITE", "INFINITY"},
+            {"LUCK", "LUCK_OF_THE_SEA"},
+    };
+
+    /**
+     * Potion effect names, as {@code {Bukkit name before 1.20.5, vanilla name since}}.
+     */
+    private static final String[][] POTION_EFFECT_RENAMES = {
+            {"DAMAGE_RESISTANCE", "RESISTANCE"}, {"SLOW", "SLOWNESS"}, {"FAST_DIGGING", "HASTE"},
+            {"SLOW_DIGGING", "MINING_FATIGUE"}, {"INCREASE_DAMAGE", "STRENGTH"}, {"HEAL", "INSTANT_HEALTH"},
+            {"HARM", "INSTANT_DAMAGE"}, {"JUMP", "JUMP_BOOST"}, {"CONFUSION", "NAUSEA"},
+    };
+
+    private static final Map<String, String[]> MATERIAL_RENAME_MAP = groupMap(MATERIAL_RENAMES);
+    private static final Map<String, String[]> PARTICLE_RENAME_MAP = groupMap(PARTICLE_RENAMES);
+    private static final Map<String, String[]> ENCHANTMENT_RENAME_MAP = groupMap(ENCHANTMENT_RENAMES);
+    private static final Map<String, String[]> POTION_EFFECT_RENAME_MAP = groupMap(POTION_EFFECT_RENAMES);
+
+    /**
+     * Material fallbacks for the running server, built on first use: one-way fallbacks plus legacy names in
+     * the useful direction (modern to legacy before 1.13, legacy to modern from 1.13).
+     */
+    private volatile Map<String, List<String>> materialFallbacks;
+
+    /**
+     * Checks whether the server has no versioned CraftBukkit package (e.g. Paper 1.20.5+ and 26.x). Such a
+     * server is presumed to be the newest version, so name lookups try the newest name first.
+     */
+    private boolean isUnversioned() {
+        return !version.matches("(?i)v\\d+_\\d+_R\\d+");
+    }
+
+    /**
+     * Retrieves the particle for the given name on the running version. Accepts current names, names from
+     * older versions (e.g. {@code REDSTONE} on 1.20.5+, {@code DUST} on 1.20.4) and old vanilla command
+     * names (e.g. {@code reddust}), in any case. On an unversioned server the newest name is preferred.
      *
      * @param particle The particle name.
-     * @return The Particle enum corresponding to the given particle name.
+     * @return The Particle corresponding to the given particle name.
+     * @throws GravesXIllegalArgumentException if no particle by that name or any alias exists on this version.
      */
     public Particle getParticleForVersion(String particle) {
-        return switch (particle) {
-            case "REDSTONE", "REDDUST" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("REDSTONE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("DUST");
-                }
-            }
-            case "DUST" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("DUST");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("REDSTONE");
-                }
-            }
-            case "ENCHANTMENT_TABLE", "ENCHANTMENTTABLE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANTMENT_TABLE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANT");
-                }
-            }
-            case "ENCHANT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANTMENT_TABLE");
-                }
-            }
-            case "EXPLOSION_NORMAL", "EXPLODE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_NORMAL");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("POOF");
-                }
-            }
-            case "POOF" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("POOF");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_NORMAL");
-                }
-            }
-            case "EXPLOSION_LARGE", "LARGE_EXPLOSION" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_LARGE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION");
-                }
-            }
-            case "EXPLOSION" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_LARGE");
-                }
-            }
-            case "EXPLOSION_HUGE", "HUGE_EXPLOSION" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_HUGE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_EMITTER");
-                }
-            }
-            case "EXPLOSION_EMITTER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_EMITTER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EXPLOSION_HUGE");
-                }
-            }
-            case "SMOKE_NORMAL" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE_NORMAL");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE");
-                }
-            }
-            case "SMOKE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE_NORMAL");
-                }
-            }
-            case "SMOKE_LARGE", "LARGESMOKE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE_LARGE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("LARGE_SMOKE");
-                }
-            }
-            case "LARGE_SMOKE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("LARGE_SMOKE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SMOKE_LARGE");
-                }
-            }
-            case "WATER_BUBBLE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("WATER_BUBBLE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("BUBBLE");
-                }
-            }
-            case "BUBBLE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("BUBBLE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("WATER_BUBBLE");
-                }
-            }
-            case "WATER_SPLASH", "SPLASH" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("WATER_SPLASH");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SPLASH");
-                }
-            }
-            case "WATER_WAKE" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("WATER_WAKE");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("FISHING");
-                }
-            }
-            case "FISHING" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("FISHING");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("WATER_WAKE");
-                }
-            }
-            case "WATER_DROP", "DROPLET" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("WATER_DROP");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("RAIN");
-                }
-            }
-            case "RAIN" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("RAIN");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("WATER_DROP");
-                }
-            }
-            case "DRIP_WATER", "DRIPWATER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("DRIP_WATER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("DRIPPING_WATER");
-                }
-            }
-            case "DRIPPING_WATER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("DRIPPING_WATER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("DRIP_WATER");
-                }
-            }
-            case "DRIP_LAVA", "DRIPLAVA" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("DRIP_LAVA");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("DRIPPING_LAVA");
-                }
-            }
-            case "DRIPPING_LAVA" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("DRIPPING_LAVA");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("DRIP_LAVA");
-                }
-            }
-            case "SUSPENDED" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SUSPENDED");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("UNDERWATER");
-                }
-            }
-            case "UNDERWATER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("UNDERWATER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SUSPENDED");
-                }
-            }
-            case "SUSPENDED_DEPTH", "DEPTHSUSPEND" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SUSPENDED_DEPTH");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("UNDERWATER");
-                }
-            }
-            case "TOWN_AURA", "TOWNAURA" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("TOWN_AURA");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("MYCELIUM");
-                }
-            }
-            case "MYCELIUM" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("MYCELIUM");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("TOWN_AURA");
-                }
-            }
-            case "VILLAGER_ANGRY", "ANGRYVILLAGER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("VILLAGER_ANGRY");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ANGRY_VILLAGER");
-                }
-            }
-            case "ANGRY_VILLAGER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ANGRY_VILLAGER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("VILLAGER_ANGRY");
-                }
-            }
-            case "VILLAGER_HAPPY", "HAPPYVILLAGER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("VILLAGER_HAPPY");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("HAPPY_VILLAGER");
-                }
-            }
-            case "HAPPY_VILLAGER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("HAPPY_VILLAGER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("VILLAGER_HAPPY");
-                }
-            }
-            case "SPELL" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SPELL");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("EFFECT");
-                }
-            }
-            case "EFFECT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("EFFECT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SPELL");
-                }
-            }
-            case "SPELL_INSTANT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_INSTANT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("INSTANT_EFFECT");
-                }
-            }
-            case "INSTANT_EFFECT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("INSTANT_EFFECT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_INSTANT");
-                }
-            }
-            case "SPELL_MOB", "SPELL_MOB_AMBIENT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_MOB");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ENTITY_EFFECT");
-                }
-            }
-            case "ENTITY_EFFECT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ENTITY_EFFECT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_MOB");
-                }
-            }
-            case "SPELL_WITCH", "WITCHMAGIC" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_WITCH");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("WITCH");
-                }
-            }
-            case "WITCH" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("WITCH");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SPELL_WITCH");
-                }
-            }
-            case "CRIT_MAGIC", "MAGICCRIT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("CRIT_MAGIC");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANTED_HIT");
-                }
-            }
-            case "ENCHANTED_HIT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ENCHANTED_HIT");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("CRIT_MAGIC");
-                }
-            }
-            case "ICONCRACK", "ITEM_CRACK" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_CRACK");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ITEM");
-                }
-            }
-            case "ITEM" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ITEM");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_CRACK");
-                }
-            }
-            case "BLOCK_CRACK", "BLOCK_DUST" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK_CRACK");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK");
-                }
-            }
-            case "BLOCK" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK_CRACK");
-                }
-            }
-            case "SNOWBALL" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SNOWBALL");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_SNOWBALL");
-                }
-            }
-            case "ITEM_SNOWBALL" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_SNOWBALL");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SNOWBALL");
-                }
-            }
-            case "SLIME" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("SLIME");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_SLIME");
-                }
-            }
-            case "ITEM_SLIME" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("ITEM_SLIME");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("SLIME");
-                }
-            }
-            case "FIREWORKS_SPARK" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("FIREWORKS_SPARK");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("FIREWORK");
-                }
-            }
-            case "FIREWORK" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("FIREWORK");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("FIREWORKS_SPARK");
-                }
-            }
-            case "PORTAL", "NOTE", "FLAME", "HEART", "DRAGON_BREATH", "CLOUD", "CRIT", "LAVA",
-                 "ASH", "ELECTRIC_SPARK" -> CompatibilityParticleEnum.valueOf(particle);
-            case "BARRIER", "LIGHT" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf(particle);
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK_MARKER");
-                }
-            }
-            case "BLOCK_MARKER" -> {
-                try {
-                    yield CompatibilityParticleEnum.valueOf("BLOCK_MARKER");
-                } catch (Exception e) {
-                    yield CompatibilityParticleEnum.valueOf("BARRIER");
-                }
-            }
-            default -> CompatibilityParticleEnum.valueOf(particle);
-        };
+        Particle result = resolve(particle, PARTICLE_RENAME_MAP, Collections.emptyMap(), VersionManager::lookupParticle);
+        if (result == null) {
+            throw new GravesXIllegalArgumentException("Particle " + particle + " does not exist on " + version + ".");
+        }
+        return result;
     }
 
     /**
-     * Retrieves the appropriate enchantment type for the given version.
+     * Retrieves the enchantment for the given name on the running version. Accepts both the Bukkit names used
+     * before 1.20.5 (e.g. {@code DURABILITY}) and the vanilla names used since (e.g. {@code UNBREAKING}).
      *
      * @param enchantment The enchantment name.
-     * @return The Enchantment enum corresponding to the given enchantment name.
+     * @return The Enchantment corresponding to the given enchantment name.
+     * @throws IllegalArgumentException if no enchantment by that name or any alias exists on this version.
      */
     public Enchantment getEnchantmentForVersion(String enchantment) {
-        Enchantment toReturn = switch (enchantment) {
-            case "DURABILITY" -> {
-                try {
-                    Enchantment e = Enchantment.getByName("DURABILITY");
-                    if (e == null) e = Enchantment.getByName("UNBREAKING"); // 1.20.5+
-                    yield e;
-                } catch (NullPointerException | IllegalArgumentException ex) {
-                    yield Enchantment.getByName("UNBREAKING"); // 1.20.5+
-                }
-            }
-            // Add other cases for different enchantments here
-            default -> null;
-        };
-
-        if (toReturn == null) {
-            throw new IllegalArgumentException("Enchantment can't be null. This is a bug.");
+        Enchantment result = resolve(enchantment, ENCHANTMENT_RENAME_MAP, Collections.emptyMap(), this::lookupEnchantment);
+        if (result == null) {
+            throw new IllegalArgumentException("Enchantment " + enchantment + " does not exist on " + version + ".");
         }
-
-        return toReturn;
+        return result;
     }
 
     /**
-     * Retrieves the appropriate enchantment type for the given version.
+     * Retrieves the material for the given name on the running version. Accepts current names, names renamed
+     * since 1.13 (e.g. {@code CHAIN} on 1.21.9+), modern names on 1.8–1.12 (e.g. {@code PLAYER_HEAD}) and
+     * legacy names on 1.13+ (e.g. {@code SKULL_ITEM}). Items that do not exist yet fall back to their closest
+     * equivalent, e.g. {@code RECOVERY_COMPASS} to {@code COMPASS} before 1.19. On an unversioned server a
+     * renamed item resolves to its newest name.
      *
-     * @param material The enchantment name.
-     * @return The Material enum corresponding to the given material name.
+     * @param material The material name.
+     * @return The Material corresponding to the given material name.
+     * @throws IllegalArgumentException if no material by that name or any alias exists on this version.
      */
     public Material getMaterialForVersion(String material) {
-        Material toReturn = switch (material) {
-            case "RECOVERY_COMPASS" -> {
-                try {
-                    yield Material.valueOf("RECOVERY_COMPASS"); // 1.19+
-                } catch (NullPointerException | IllegalArgumentException e) {
-                    yield Material.valueOf("COMPASS"); // older than 1.19
-                }
+        boolean flattened = hasBlockData();
+        if (materialFallbacks == null) {
+            Map<String, List<String>> fallbacks = new HashMap<>();
+            for (String[] pair : MATERIAL_FALLBACKS) addFallback(fallbacks, pair[0], pair[1]);
+            for (String[] pair : LEGACY_MATERIALS) {
+                if (flattened) addFallback(fallbacks, pair[1], pair[0]);
+                else addFallback(fallbacks, pair[0], pair[1]);
             }
-            // Add other cases for different materials here
-            default -> null;
-        };
-
-        if (toReturn == null) {
-            throw new IllegalArgumentException("Material can't be null. This is a bug.");
+            materialFallbacks = fallbacks;
         }
 
-        return toReturn;
+        // Post-1.13 renames mean nothing before the flattening (GRASS was the grass block there).
+        Map<String, String[]> renames = flattened ? MATERIAL_RENAME_MAP : Collections.emptyMap();
+        Material result = resolve(material, renames, materialFallbacks, VersionManager::lookupMaterial);
+        if (result == null && flattened) {
+            result = fromLegacyMaterial(normalize(material));
+        }
+        if (result == null) {
+            throw new IllegalArgumentException("Material " + material + " does not exist on " + version + ".");
+        }
+        return result;
     }
 
+    /**
+     * Retrieves the potion effect type for the given name on the running version. Accepts both the Bukkit names
+     * used before 1.20.5 (e.g. {@code DAMAGE_RESISTANCE}) and the vanilla names used since (e.g. {@code RESISTANCE}).
+     *
+     * @param potionEffect The potion effect name.
+     * @return The PotionEffectType corresponding to the given name.
+     * @throws IllegalArgumentException if no potion effect by that name or any alias exists on this version.
+     */
     public PotionEffectType getPotionEffectTypeFromVersion(String potionEffect) {
-        PotionEffectType toReturn = switch (potionEffect) {
-            case "RESISTANCE" -> {
-                try {
-                    yield PotionEffectType.getByName("RESISTANCE");
-                } catch (NullPointerException | IllegalArgumentException e) {
-                    yield PotionEffectType.getByName("DAMAGE_RESISTANCE");
-                }
-            }
-            case "FIRE_RESISTANCE" -> PotionEffectType.getByName("FIRE_RESISTANCE");
-            // Add other cases for different sounds here
-            default -> null;
-        };
+        PotionEffectType result = resolve(potionEffect, POTION_EFFECT_RENAME_MAP, Collections.emptyMap(), this::lookupPotionEffectType);
+        if (result == null) {
+            throw new IllegalArgumentException("Potion Effect Type " + potionEffect + " does not exist on " + version + ".");
+        }
+        return result;
+    }
 
-        if (toReturn == null) {
-            throw new IllegalArgumentException("Potion Effect Type can't be null. This is a bug.");
+    /**
+     * Resolves a name to the first candidate the lookup finds. Candidates, in order: on an unversioned server
+     * the newest name of its rename group; the name as given; the rest of its rename group, newest first; then
+     * its one-way fallbacks.
+     */
+    private <T> T resolve(String name, Map<String, String[]> renames, Map<String, List<String>> fallbacks,
+                          Function<String, T> lookup) {
+        if (name == null || name.isBlank()) return null;
+        String normalized = normalize(name);
+
+        Set<String> candidates = new LinkedHashSet<>();
+        String[] group = renames.get(normalized);
+        if (group != null && isUnversioned()) candidates.add(group[group.length - 1]);
+        candidates.add(normalized);
+        if (group != null) {
+            for (int i = group.length - 1; i >= 0; i--) candidates.add(group[i]);
+        }
+        for (String candidate : new ArrayList<>(candidates)) {
+            candidates.addAll(fallbacks.getOrDefault(candidate, Collections.emptyList()));
         }
 
-        return toReturn;
+        for (String candidate : candidates) {
+            T result = lookup.apply(candidate);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    /**
+     * Upper-cases a name and strips a {@code minecraft:} prefix, so {@code minecraft:iron_chain} becomes
+     * {@code IRON_CHAIN}.
+     */
+    private static String normalize(String name) {
+        String normalized = name.trim();
+        int colon = normalized.indexOf(':');
+        if (colon >= 0) normalized = normalized.substring(colon + 1);
+        return normalized.toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+    }
+
+    private static Map<String, String[]> groupMap(String[][] groups) {
+        Map<String, String[]> map = new HashMap<>();
+        for (String[] group : groups) {
+            for (String name : group) map.putIfAbsent(name, group);
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static void addFallback(Map<String, List<String>> map, String name, String fallback) {
+        List<String> list = map.computeIfAbsent(name, k -> new ArrayList<>());
+        if (!list.contains(fallback)) list.add(fallback);
+    }
+
+    private static Particle lookupParticle(String name) {
+        try {
+            return CompatibilityParticleEnum.valueOf(name);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static Material lookupMaterial(String name) {
+        try {
+            Material material = Material.getMaterial(name);
+            return material != null && !material.name().startsWith("LEGACY_") ? material : null;
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Converts a pre-1.13 name to its modern material using the server's own legacy table. Last resort only:
+     * Paper logs a warning the first time legacy material support loads.
+     */
+    private static Material fromLegacyMaterial(String name) {
+        try {
+            Method match = Material.class.getMethod("matchMaterial", String.class, boolean.class);
+            Material legacy = (Material) match.invoke(null, name, true);
+            if (legacy == null || !legacy.name().startsWith("LEGACY_")) return null;
+
+            Object unsafe = Bukkit.class.getMethod("getUnsafe").invoke(null);
+            Material modern = (Material) unsafe.getClass().getMethod("fromLegacy", Material.class).invoke(unsafe, legacy);
+            return modern != null && !modern.name().startsWith("LEGACY_") && modern != Material.AIR ? modern : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private Enchantment lookupEnchantment(String name) {
+        if (hasBlockData()) {
+            Enchantment byKey = enchantmentByKey(name);
+            if (byKey != null) return byKey;
+        }
+        try {
+            return Enchantment.getByName(name);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static Enchantment enchantmentByKey(String name) {
+        try {
+            return Enchantment.getByKey(NamespacedKey.minecraft(name.toLowerCase(Locale.ROOT)));
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private PotionEffectType lookupPotionEffectType(String name) {
+        if (hasBlockData()) {
+            PotionEffectType byKey = potionEffectTypeByKey(name);
+            if (byKey != null) return byKey;
+        }
+        try {
+            return PotionEffectType.getByName(name);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static PotionEffectType potionEffectTypeByKey(String name) {
+        try {
+            return PotionEffectType.getByKey(NamespacedKey.minecraft(name.toLowerCase(Locale.ROOT)));
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
     }
 }

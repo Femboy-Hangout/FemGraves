@@ -1,7 +1,5 @@
 package com.ranull.graves.compatibility;
 
-import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.properties.Property;
 import com.ranull.graves.Graves;
 import com.ranull.graves.data.BlockData;
 import com.ranull.graves.type.Grave;
@@ -10,7 +8,6 @@ import com.ranull.graves.util.MaterialUtil;
 import dev.cwhead.GravesX.util.PlayerHeadUtil;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
 import me.jay.GravesX.util.SkinTextureUtil;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -28,9 +25,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.plugin.Plugin;
-
-import java.lang.reflect.Field;
-import java.util.Collection;
 
 /**
  * An implementation of the Compatibility interface for handling block data.
@@ -287,81 +281,8 @@ public class CompatibilityBlockData implements Compatibility {
     public String getSkullTexture(ItemStack itemStack) {
         if (itemStack.getType() == Material.PLAYER_HEAD && itemStack.getItemMeta() != null) {
             SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-            return extractSkullTexture(skullMeta);
+            return SkinTextureUtil.getSkullTexture(skullMeta);
         }
         return null;
-    }
-
-    /**
-     * Extracts the texture of the skull from the SkullMeta.
-     *
-     * @param skullMeta The SkullMeta to extract the texture from.
-     * @return The texture of the skull as a string.
-     */
-    private String extractSkullTexture(SkullMeta skullMeta) {
-        try {
-            Field profileField = skullMeta.getClass().getDeclaredField("profile");
-            profileField.setAccessible(true);
-
-            GameProfile gameProfile = (GameProfile) profileField.get(skullMeta);
-
-            if (gameProfile != null && getTexturesKey(gameProfile)) {
-                try {
-                    Collection<Property> propertyCollection = gameProfile.properties().get("textures");
-                    if (!propertyCollection.isEmpty()) {
-                        return propertyCollection.stream()
-                                .findFirst()
-                                .map(p -> {
-                                    try {
-                                        return p.value();
-                                    } catch (NoSuchMethodError ignored) {
-                                        return p.getValue();
-                                    }
-                                })
-                                .orElse(null);
-                    }
-                } catch (NoSuchMethodError ignored) {
-                    Collection<Property> propertyCollection = gameProfile.getProperties().get("textures");
-                    if (!propertyCollection.isEmpty()) {
-                        return propertyCollection.stream()
-                                .findFirst()
-                                .map(p -> {
-                                    try {
-                                        return p.value();
-                                    } catch (NoSuchMethodError ignored2) {
-                                        return p.getValue();
-                                    }
-                                })
-                                .orElse(null);
-                    }
-                }
-            }
-        } catch (Exception exception) {
-            Bukkit.getLogger().severe("Failed to extract Skull Texture. Cause: ");
-            exception.printStackTrace();
-        }
-
-        return null;
-    }
-
-    /**
-     * Returns whether the profile has a "textures" property
-     * (works with both {@code properties()} and {@code getProperties()}).
-     *
-     * @param gameProfile profile to check
-     * @return true if "textures" exists; false otherwise. Returns error if both methods don't work.
-     */
-    private boolean getTexturesKey(GameProfile gameProfile) {
-        try {
-            return gameProfile.properties().containsKey("textures");
-        } catch (NoSuchMethodError blah) {
-            try {
-                return gameProfile.getProperties().containsKey("textures");
-            } catch (Exception ex) {
-                Bukkit.getLogger().severe("Failed to get textures key. Cause: " + ex.getCause());
-                ex.printStackTrace();
-                return false;
-            }
-        }
     }
 }

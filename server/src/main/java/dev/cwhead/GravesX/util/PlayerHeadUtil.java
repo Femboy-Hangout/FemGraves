@@ -1,5 +1,6 @@
 package dev.cwhead.GravesX.util;
 
+import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -109,19 +110,13 @@ public final class PlayerHeadUtil {
                 try {
                     Field profileField = skull.getClass().getDeclaredField("profile");
                     profileField.setAccessible(true);
-                    Object gp = profileField.get(skull);
+                    Object gp = SkinTextureUtil.resolveGameProfile(profileField.get(skull));
                     if (gp != null) {
                         if (p.ou == null) {
-                            try {
-                                Object id = gp.getClass().getMethod("getId").invoke(gp);
-                                if (id != null) p.ou = String.valueOf(id);
-                            } catch (Throwable ignored) {}
+                            p.ou = callString(gp, "id", "getId");
                         }
                         if (p.on == null) {
-                            try {
-                                Object nm = gp.getClass().getMethod("getName").invoke(gp);
-                                if (nm != null) p.on = String.valueOf(nm);
-                            } catch (Throwable ignored) {}
+                            p.on = callString(gp, "name", "getName");
                         }
                         Collection<?> props;
                         try {
@@ -315,10 +310,12 @@ public final class PlayerHeadUtil {
      */
     private static String callString(Object target, String modern, String legacy) {
         if (target == null) return null;
-        try { return String.valueOf(target.getClass().getMethod(modern).invoke(target)); }
-        catch (Throwable ignored) {}
-        try { return String.valueOf(target.getClass().getMethod(legacy).invoke(target)); }
-        catch (Throwable ignored) {}
+        for (String name : new String[]{modern, legacy}) {
+            try {
+                Object result = target.getClass().getMethod(name).invoke(target);
+                return result != null ? String.valueOf(result) : null;
+            } catch (Throwable ignored) {}
+        }
         return null;
     }
 

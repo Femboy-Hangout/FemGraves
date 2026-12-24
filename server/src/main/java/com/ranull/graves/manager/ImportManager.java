@@ -6,7 +6,6 @@ import com.ranull.graves.util.StringUtil;
 import com.ranull.graves.util.UUIDUtil;
 import com.ranull.graves.util.YAMLUtil;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
-import me.jay.GravesX.util.SkinSignatureUtil;
 import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -291,7 +290,7 @@ public class ImportManager {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    grave.setOwnerTextureSignature(SkinSignatureUtil.getSignature(player));
+                    grave.setOwnerTextureSignature(SkinTextureUtil.getSignature(player));
                 } catch (Throwable ignored) {
                 }
             }

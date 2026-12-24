@@ -1,7 +1,5 @@
 package com.ranull.graves.compatibility;
 
-import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.properties.Property;
 import com.ranull.graves.Graves;
 import com.ranull.graves.data.BlockData;
 import com.ranull.graves.type.Grave;
@@ -18,9 +16,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.material.Openable;
 import org.bukkit.plugin.Plugin;
-
-import java.lang.reflect.Field;
-import java.util.Collection;
 
 /**
  * An implementation of the Compatibility interface for handling material data.
@@ -324,66 +319,9 @@ public class CompatibilityMaterialData implements Compatibility {
         Material material = Material.matchMaterial("SKULL_ITEM");
 
         if (material != null && itemStack.getType() == material && itemStack.getItemMeta() != null) {
-            SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-
-            try {
-                Field profileField = skullMeta.getClass().getDeclaredField("profile");
-
-                profileField.setAccessible(true);
-
-                GameProfile gameProfile = (GameProfile) profileField.get(skullMeta);
-
-                if (gameProfile != null && getTexturesKey(gameProfile)) {
-                    try {
-                        Collection<Property> propertyCollection = gameProfile.properties().get("textures");
-
-                        if (!propertyCollection.isEmpty()) {
-                            try {
-                                return propertyCollection.stream().findFirst().get().value();
-                            } catch (NoSuchMethodError blah) {
-                                return propertyCollection.stream().findFirst().get().getValue();
-                            }
-
-                        }
-                    } catch (NoSuchMethodError bleh) {
-                        Collection<Property> propertyCollection = gameProfile.getProperties().get("textures");
-
-                        if (!propertyCollection.isEmpty()) {
-                            try {
-                                return propertyCollection.stream().findFirst().get().value();
-                            } catch (NoSuchMethodError blah) {
-                                return propertyCollection.stream().findFirst().get().getValue();
-                            }
-
-                        }
-                    }
-                }
-            } catch (NoSuchFieldException | IllegalAccessException exception) {
-                exception.printStackTrace();
-            }
+            return SkinTextureUtil.getSkullTexture((SkullMeta) itemStack.getItemMeta());
         }
 
         return null;
-    }
-
-    /**
-     * Returns whether the profile has a "textures" property
-     * (works with both {@code properties()} and {@code getProperties()}).
-     *
-     * @param gameProfile profile to check
-     * @return true if "textures" exists; false otherwise. Returns error if both methods don't work.
-     */
-    private boolean getTexturesKey(GameProfile gameProfile) {
-        try {
-            return gameProfile.properties().containsKey("textures");
-        } catch (NoSuchMethodError blah) {
-            try {
-                return gameProfile.getProperties().containsKey("textures");
-            } catch (Exception ex) {
-                Bukkit.getLogger().severe("Failed to get textures key. Cause: " + ex.getCause());
-                ex.printStackTrace();
-                return false;
-            }
-        }
     }
 }

@@ -98,10 +98,7 @@ public class EntityManager extends EntityDataManager {
 
             Material material = Material.COMPASS;
             if (plugin.getConfigManager().getConfigSection("compass.recovery", grave).getBoolean("compass.recovery")) {
-                try {
-                    material = Material.valueOf("RECOVERY_COMPASS");
-                } catch (IllegalArgumentException ignored) {
-                }
+                material = plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS");
             }
 
             ItemStack itemStack = new ItemStack(material);

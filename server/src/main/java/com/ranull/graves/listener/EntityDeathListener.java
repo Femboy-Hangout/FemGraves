@@ -8,7 +8,6 @@ import com.ranull.graves.util.ExperienceUtil;
 import com.ranull.graves.util.LocationUtil;
 import dev.cwhead.GravesX.event.*;
 import dev.cwhead.GravesX.util.SkinTextureUtil_post_1_21_9;
-import me.jay.GravesX.util.SkinSignatureUtil;
 import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
@@ -1015,7 +1014,7 @@ public class EntityDeathListener implements Listener {
             } else {
                 graveCreateEvent.setOwnerTexture(SkinTextureUtil.getTexture(livingEntity));
             }
-            graveCreateEvent.setOwnerTextureSignature(SkinSignatureUtil.getSignature(livingEntity));
+            graveCreateEvent.setOwnerTextureSignature(SkinTextureUtil.getSignature(livingEntity));
         }
 
         EntityDamageEvent last = livingEntity.getLastDamageCause();
