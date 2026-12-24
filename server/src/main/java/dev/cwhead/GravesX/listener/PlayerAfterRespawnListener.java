@@ -61,7 +61,7 @@ public final class PlayerAfterRespawnListener implements Listener {
         final long start = System.currentTimeMillis();
 
         final SchedulerManager.Task[] ref = new SchedulerManager.Task[1];
-        ref[0] = plugin.getSchedulerManager().returnable().runTaskTimer(() -> {
+        ref[0] = plugin.getSchedulerManager().returnable().runTaskTimer(player, () -> {
             if (System.currentTimeMillis() - start > 10_000L) {
                 ref[0].cancel();
                 return;

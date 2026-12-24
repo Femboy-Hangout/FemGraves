@@ -5,7 +5,7 @@ import org.bukkit.World;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -70,8 +70,8 @@ public class ChunkData implements Serializable {
         this.worldName = this.world != null ? this.world.getName() : null;
         this.x = location.getBlockX() >> 4;
         this.z = location.getBlockZ() >> 4;
-        this.blockDataMap = new HashMap<>();
-        this.entityDataMap = new HashMap<>();
+        this.blockDataMap = new ConcurrentHashMap<>();
+        this.entityDataMap = new ConcurrentHashMap<>();
     }
 
     /**
@@ -90,8 +90,8 @@ public class ChunkData implements Serializable {
         this.world = org.bukkit.Bukkit.getWorld(worldName);
         this.x = chunkX;
         this.z = chunkZ;
-        this.blockDataMap = new java.util.HashMap<>();
-        this.entityDataMap = new java.util.HashMap<>();
+        this.blockDataMap = new ConcurrentHashMap<>();
+        this.entityDataMap = new ConcurrentHashMap<>();
     }
 
     /**

@@ -9,7 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.io.File;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,7 +21,7 @@ public class NoteBlockAPI {
     private static final String ALL_PLAYERS_KEY = "allPlayers";
 
     private final Graves plugin;
-    private final Map<Object, SongPlayer> activeSongPlayers = new HashMap<>();
+    private final Map<Object, SongPlayer> activeSongPlayers = new ConcurrentHashMap<>();
 
     /**
      * Constructs a new NoteBlockAPI instance.
@@ -108,6 +108,7 @@ public class NoteBlockAPI {
      * @param uuid the player uuid for whom to stop the song.
      */
     public void stopSongForPlayer(UUID uuid) {
+        if (uuid == null) return;
         SongPlayer songPlayer = activeSongPlayers.remove(uuid);
         if (songPlayer != null) {
             songPlayer.setPlaying(false);
