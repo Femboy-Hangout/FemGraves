@@ -1,5 +1,6 @@
 package dev.cwhead.GravesX.util;
 
+import me.jay.GravesX.util.SkinTextureUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;

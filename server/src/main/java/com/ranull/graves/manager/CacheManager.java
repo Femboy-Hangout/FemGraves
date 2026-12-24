@@ -12,6 +12,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class CacheManager {
     private final Graves plugin;
@@ -26,7 +27,7 @@ public class CacheManager {
     private final Map<UUID, List<ItemStack>> removedItemStackMap;
     private final Map<String, Location> rightClickedBlocks;
     private final Map<UUID, UUID> graveViewerMap;
-    private final Map<UUID, Grave> viewedGraveRefs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Grave> viewedGraveRefs = new ConcurrentHashMap<>();
     private final Map<UUID, EntityData> entityMap;
 
     public CacheManager(Graves plugin) {

@@ -90,7 +90,7 @@ public class Graves extends JavaPlugin {
 
     @Override
     public void onLoad() {
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
         debugManager = new DebugManager(this);
         configManager = new ConfigManager(this);
 
@@ -158,7 +158,7 @@ public class Graves extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
         debugManager = new DebugManager(this);
 
         if (configManager == null) {
@@ -594,7 +594,6 @@ public class Graves extends JavaPlugin {
             getSchedulerManager().cancelAll(this);
         } catch (Throwable ignored) {
         }
-        tryUnload(graveScheduler, "SchedulerManager", "cancelAll", "shutdown", "close", "unload");
         try {
             if (graveScheduler != null) graveScheduler.cancelAll(this);
         } catch (Exception ignored) {
@@ -723,7 +722,7 @@ public class Graves extends JavaPlugin {
 
         loadLibraries();
 
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
 
         versionManager = new VersionManager();
 
@@ -1153,17 +1152,17 @@ public class Graves extends JavaPlugin {
         compatibility = versionManager.hasBlockData() ? new CompatibilityBlockData() : new CompatibilityMaterialData();
 
         if (!versionManager.hasBlockData()) {
-            infoMessage("Legacy version detected, Graves will run but may have problems with material names, " +
+            warningMessage("Legacy version detected, Graves will run but may have problems with material names, " +
                     "the default config is setup for the latest version of the game, you can alter the config manually to fix " +
                     "any issues you encounter, you will need to find the names of materials and sounds for your version.");
         }
 
         if (versionManager.isBukkit()) {
-            infoMessage("Bukkit detected, some functions won't work on Bukkit, like hex codes.");
+            warningMessage("Bukkit detected, some functions won't work on Bukkit, like hex codes.");
         }
 
         if (versionManager.isMohist()) {
-            infoMessage("Mohist detected, not injecting custom recipes. We also do not recommend Mohist nor will provide support if something goes wrong. Read here why: https://essentialsx.net/do-not-use-mohist.html");
+            warningMessage("Mohist detected, not injecting custom recipes. We also do not recommend Mohist nor will provide support if something goes wrong. Read here why: https://essentialsx.net/do-not-use-mohist.html");
         }
     }
 

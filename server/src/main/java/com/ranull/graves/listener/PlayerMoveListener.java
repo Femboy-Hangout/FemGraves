@@ -210,7 +210,7 @@ public class PlayerMoveListener implements Listener {
         Material recoveryCompass;
 
         try {
-            recoveryCompass = Material.valueOf(String.valueOf(plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS")));
+            recoveryCompass = plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS");
         } catch (IllegalArgumentException e) {
             return;
         }

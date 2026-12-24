@@ -2193,21 +2193,7 @@ public class GraveManager {
             return;
         }
 
-        Location anchor = player.getLocation();
-        if (anchor.getWorld() == null) {
-            plugin.getSchedulerManager().runTask(() -> {
-                if (!player.isOnline()) {
-                    return;
-                }
-                player.giveExp(xp);
-                grave.setExperience(0);
-                plugin.getDataManager().updateGrave(grave, "experience", 0);
-                plugin.getEntityManager().playWorldSound("ENTITY_EXPERIENCE_ORB_PICKUP", player);
-            });
-            return;
-        }
-
-        plugin.getSchedulerManager().execute(anchor, () -> {
+        plugin.getSchedulerManager().execute(player, () -> {
             if (!player.isOnline()) {
                 return;
             }

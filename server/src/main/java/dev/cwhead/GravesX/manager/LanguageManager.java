@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,12 +37,12 @@ public final class LanguageManager {
 
     private final Graves plugin;
 
-    private final Map<String, YamlConfiguration> translations = new HashMap<>();
+    private final Map<String, YamlConfiguration> translations = new ConcurrentHashMap<>();
 
-    private final Map<String, YamlConfiguration> addonTranslations = new HashMap<>();
+    private final Map<String, YamlConfiguration> addonTranslations = new ConcurrentHashMap<>();
 
-    private final Map<UUID, String> lastNotifiedLocale = new HashMap<>();
-    private final Map<UUID, String> playerLocales = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> lastNotifiedLocale = new ConcurrentHashMap<>();
+    private final Map<UUID, String> playerLocales = new ConcurrentHashMap<>();
 
     private YamlConfiguration english = new YamlConfiguration();
     private YamlConfiguration bundledEnglish = new YamlConfiguration();

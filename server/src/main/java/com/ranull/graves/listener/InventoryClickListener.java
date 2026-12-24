@@ -104,7 +104,7 @@ public class InventoryClickListener implements Listener {
         ItemMeta itemMeta = item.getItemMeta();
         if (itemMeta == null || !itemMeta.hasDisplayName()) return;
 
-        if (item.getType() == Material.valueOf(String.valueOf(plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS")))) {
+        if (item.getType() == plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS")) {
             UUID graveUUID = getGraveUUIDFromItemStack(item);
             if (graveUUID != null) {
                 Grave grave = plugin.getCacheManager().getGrave(graveUUID);
@@ -139,7 +139,7 @@ public class InventoryClickListener implements Listener {
         ItemMeta itemMeta = item.getItemMeta();
         if (itemMeta == null || !itemMeta.hasDisplayName()) return;
 
-        if (item.getType() == Material.valueOf(String.valueOf(plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS")))) {
+        if (item.getType() == plugin.getVersionManager().getMaterialForVersion("RECOVERY_COMPASS")) {
             UUID graveUUID = getGraveUUIDFromItemStack(item);
             if (graveUUID != null) {
                 Grave grave = plugin.getCacheManager().getGrave(graveUUID);

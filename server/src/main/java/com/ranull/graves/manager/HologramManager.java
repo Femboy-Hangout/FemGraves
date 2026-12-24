@@ -3,10 +3,15 @@ package com.ranull.graves.manager;
 import com.ranull.graves.Graves;
 import com.ranull.graves.data.EntityData;
 import com.ranull.graves.type.Grave;
+import com.ranull.graves.util.LocationUtil;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -138,6 +143,11 @@ public class HologramManager extends EntityDataManager {
     public void purgeLingeringHolograms() {
         plugin.debugMessage("[Cleanup] Starting hologram purge dispatch", 1);
 
+        if (plugin.getVersionManager().isFolia()) {
+            purgeTrackedChunks();
+            return;
+        }
+
         if (plugin.getVersionManager().isHasTextDisplays()) {
             plugin.debugMessage("[Cleanup] Purging TextDisplay and ArmorStand holograms", 2);
             plugin.getTextDisplayManager().purgeLingeringHolograms();
@@ -148,6 +158,50 @@ public class HologramManager extends EntityDataManager {
         }
 
         plugin.debugMessage("[Cleanup] Finished hologram purge dispatch", 1);
+    }
+
+    /**
+     * Folia has no thread that may query every world's entities, so instead of a world scan this sweeps
+     * the loaded chunks GravesX tracks (cached chunk data and grave locations), each on the region that
+     * owns it. Orphans in other chunks are removed by {@link #purgeLoadedEntities} when those chunks load.
+     */
+    private void purgeTrackedChunks() {
+        Map<String, Location> anchors = new LinkedHashMap<>();
+
+        for (String chunkKey : new ArrayList<>(plugin.getCacheManager().getChunkMap().keySet())) {
+            try {
+                addAnchor(anchors, LocationUtil.chunkStringToLocation(chunkKey));
+            } catch (RuntimeException ignored) {
+                // malformed or unloaded-world chunk key
+            }
+        }
+
+        for (Grave grave : plugin.getCacheManager().graves()) {
+            addAnchor(anchors, grave.getLocationDeath());
+        }
+
+        plugin.debugMessage("[Cleanup] Folia: sweeping " + anchors.size() + " tracked chunk(s) for lingering holograms", 2);
+
+        for (Location anchor : anchors.values()) {
+            plugin.getSchedulerManager().execute(anchor, () -> {
+                World world = anchor.getWorld();
+                int chunkX = anchor.getBlockX() >> 4;
+                int chunkZ = anchor.getBlockZ() >> 4;
+                if (world == null || !world.isChunkLoaded(chunkX, chunkZ)) return;
+
+                List<Entity> entities = Arrays.asList(world.getChunkAt(chunkX, chunkZ).getEntities());
+                if (plugin.getVersionManager().isHasTextDisplays()) {
+                    plugin.getTextDisplayManager().purgeLoadedEntities(entities);
+                }
+                plugin.getArmorStandManager().purgeLoadedEntities(entities);
+            });
+        }
+    }
+
+    private static void addAnchor(Map<String, Location> anchors, Location location) {
+        if (location == null || location.getWorld() == null) return;
+        anchors.putIfAbsent(location.getWorld().getName() + "|" + (location.getBlockX() >> 4)
+                + "|" + (location.getBlockZ() >> 4), location.clone());
     }
 
     /**

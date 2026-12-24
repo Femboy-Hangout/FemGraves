@@ -9,20 +9,20 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-import java.util.HashMap;
-import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Spawns particles to graves.
  */
 public class ParticleManager {
     private final Graves plugin;
-    private final HashMap<UUID, Long> cooldowns;
+    private final ConcurrentHashMap<UUID, Long> cooldowns;
 
     public ParticleManager(Graves plugin) {
         this.plugin = plugin;
-        this.cooldowns = new HashMap<>();
+        this.cooldowns = new ConcurrentHashMap<>();
     }
 
     /**
@@ -250,7 +250,7 @@ public class ParticleManager {
             world.spawnParticle(particle, originNow, count, forward);
 
             Player backFrom = destEntity;
-            plugin.getSchedulerManager().runTaskLater(() -> {
+            plugin.getSchedulerManager().runTaskLater(backFrom, () -> {
                 Location backOrigin = backFrom.getLocation();
                 var back = new Vibration(
                         backOrigin,
@@ -269,7 +269,7 @@ public class ParticleManager {
             world.spawnParticle(particle, originNow, count, forward);
 
             Location playerBlockCenter = center(originNow);
-            plugin.getSchedulerManager().runTaskLater(() -> {
+            plugin.getSchedulerManager().runTaskLater(graveCenter, () -> {
                 var back = new Vibration(
                         graveCenter,
                         new Vibration.Destination.BlockDestination(playerBlockCenter),
@@ -331,7 +331,7 @@ public class ParticleManager {
                 .filter(p -> p.getLocation().distanceSquared(center) <= radius * (double) radius)
                 .toList();
         if (candidates.isEmpty()) return null;
-        return candidates.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(candidates.size()));
+        return candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
     }
 
     private static java.util.UUID tryResolveOwnerUUID(Graves plugin, Grave grave) {

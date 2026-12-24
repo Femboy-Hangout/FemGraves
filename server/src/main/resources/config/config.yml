@@ -490,3 +490,12 @@ settings:
     viaversion:
       # Should ViaVersion protocol-aware client fallbacks be enabled?
       enabled: true
+      # Where Bedrock players' skins are looked up when a grave has no stored skin (heads and mannequins).
+      # {xuid} is replaced with the player's XUID; without it, the XUID is appended to the end.
+      # The response must be JSON with a "value" (Base64 textures) and optional "signature", like the
+      # GeyserMC Global API. Change this if the API moves or you run your own resolver. Empty disables lookups.
+      skin-api-url: "https://api.geysermc.org/v2/skin/{xuid}"
+      # Where a Bedrock gamertag is turned into an XUID, for heads that only know a name (e.g. ".Steve").
+      # {gamertag} is replaced with the gamertag (Floodgate's prefix removed). The response must be JSON
+      # with an "xuid", like the GeyserMC Global API. Empty disables name lookups.
+      xuid-api-url: "https://api.geysermc.org/v2/xbox/xuid/{gamertag}"
