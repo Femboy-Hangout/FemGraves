@@ -1153,17 +1153,17 @@ public class Graves extends JavaPlugin {
         compatibility = versionManager.hasBlockData() ? new CompatibilityBlockData() : new CompatibilityMaterialData();
 
         if (!versionManager.hasBlockData()) {
-            infoMessage("Legacy version detected, Graves will run but may have problems with material names, " +
+            warningMessage("Legacy version detected, Graves will run but may have problems with material names, " +
                     "the default config is setup for the latest version of the game, you can alter the config manually to fix " +
                     "any issues you encounter, you will need to find the names of materials and sounds for your version.");
         }
 
         if (versionManager.isBukkit()) {
-            infoMessage("Bukkit detected, some functions won't work on Bukkit, like hex codes.");
+            warningMessage("Bukkit detected, some functions won't work on Bukkit, like hex codes.");
         }
 
         if (versionManager.isMohist()) {
-            infoMessage("Mohist detected, not injecting custom recipes. We also do not recommend Mohist nor will provide support if something goes wrong. Read here why: https://essentialsx.net/do-not-use-mohist.html");
+            warningMessage("Mohist detected, not injecting custom recipes. We also do not recommend Mohist nor will provide support if something goes wrong. Read here why: https://essentialsx.net/do-not-use-mohist.html");
         }
     }
 
