@@ -3,7 +3,7 @@ package dev.cwhead.GravesX.listener;
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.ranull.graves.Graves;
 import com.ranull.graves.type.Grave;
-import dev.cwhead.GravesX.manager.SchedulerManager;
+import me.croabeast.scheduler.GlobalTask;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -60,8 +60,8 @@ public final class PlayerAfterRespawnListener implements Listener {
         final Player player = event.getEntity();
         final long start = System.currentTimeMillis();
 
-        final SchedulerManager.Task[] ref = new SchedulerManager.Task[1];
-        ref[0] = plugin.getSchedulerManager().returnable().runTaskTimer(player, () -> {
+        final GlobalTask[] ref = new GlobalTask[1];
+        ref[0] = plugin.getSchedulerManager().runTaskTimer(player, () -> {
             if (System.currentTimeMillis() - start > 10_000L) {
                 ref[0].cancel();
                 return;

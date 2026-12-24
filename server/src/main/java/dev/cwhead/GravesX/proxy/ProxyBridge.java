@@ -9,7 +9,7 @@ import dev.cwhead.GravesX.compatibility.CompatibilityTeleport;
 import dev.cwhead.GravesX.event.GraveNetworkPostTeleportEvent;
 import dev.cwhead.GravesX.event.GraveNetworkPreTeleportEvent;
 import dev.cwhead.GravesX.event.GraveNetworkTeleportEvent;
-import dev.cwhead.GravesX.manager.SchedulerManager;
+import me.croabeast.scheduler.GlobalTask;
 import dev.cwhead.GravesXCommon.network.NetworkKey;
 import dev.cwhead.GravesXCommon.network.SecureChannel;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -408,7 +408,7 @@ public class ProxyBridge implements PluginMessageListener {
 
         Location start = player.getLocation().clone();
         long[] secondsLeft = {delaySeconds};
-        SchedulerManager.Task[] taskRef = new SchedulerManager.Task[1];
+        GlobalTask[] taskRef = new GlobalTask[1];
 
         Runnable stop = () -> {
             bossBar.removeAll();
@@ -416,7 +416,7 @@ public class ProxyBridge implements PluginMessageListener {
         };
         warmups.put(id, stop);
 
-        taskRef[0] = plugin.getSchedulerManager().returnable().runTaskTimer(player, () -> {
+        taskRef[0] = plugin.getSchedulerManager().runTaskTimer(player, () -> {
             if (!warmups.containsKey(id)) {
                 stop.run();
                 return;

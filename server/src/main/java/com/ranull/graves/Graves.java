@@ -90,7 +90,7 @@ public class Graves extends JavaPlugin {
 
     @Override
     public void onLoad() {
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
         debugManager = new DebugManager(this);
         configManager = new ConfigManager(this);
 
@@ -158,7 +158,7 @@ public class Graves extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
         debugManager = new DebugManager(this);
 
         if (configManager == null) {
@@ -594,7 +594,6 @@ public class Graves extends JavaPlugin {
             getSchedulerManager().cancelAll(this);
         } catch (Throwable ignored) {
         }
-        tryUnload(graveScheduler, "SchedulerManager", "cancelAll", "shutdown", "close", "unload");
         try {
             if (graveScheduler != null) graveScheduler.cancelAll(this);
         } catch (Exception ignored) {
@@ -723,7 +722,7 @@ public class Graves extends JavaPlugin {
 
         loadLibraries();
 
-        graveScheduler = new SchedulerManager(this);
+        graveScheduler = SchedulerManager.create(this);
 
         versionManager = new VersionManager();
 

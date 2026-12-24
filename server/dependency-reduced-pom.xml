@@ -62,7 +62,7 @@
                 <includes>
                   <include>com.alessiodp:libby</include>
                   <include>com.ranull:gravesx-common</include>
-                  <include>me.croabeast:GlobalScheduler</include>
+                  <include>dev.cwhead:GlobalScheduler</include>
                   <include>com.tchristofferson:ConfigUpdater</include>
                 </includes>
               </artifactSet>

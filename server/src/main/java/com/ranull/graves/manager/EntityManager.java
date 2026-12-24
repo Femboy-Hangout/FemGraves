@@ -1,6 +1,6 @@
 package com.ranull.graves.manager;
 
-import dev.cwhead.GravesX.manager.SchedulerManager;
+import me.croabeast.scheduler.GlobalTask;
 import com.ranull.graves.Graves;
 import dev.cwhead.GravesX.compatibility.CompatibilityParticleEnum;
 import dev.cwhead.GravesX.compatibility.CompatibilitySoundEnum;
@@ -1632,8 +1632,8 @@ public class EntityManager extends EntityDataManager {
                     });
                 };
 
-                SchedulerManager.Task task =
-                        plugin.getSchedulerManager().returnable().runTaskTimer(() -> executeRegion(player, tick), 0L, 20L);
+                GlobalTask task =
+                        plugin.getSchedulerManager().runTaskTimer(() -> executeRegion(player, tick), 0L, 20L);
 
                 cancelRef[0] = (Runnable) task::cancel;
 
